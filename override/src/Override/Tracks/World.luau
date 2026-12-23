@@ -133,11 +133,11 @@ local function build(low: boolean): Built
 	light(heroLights, Vector3.new(-3, 4, 5), look.RimLight, look.RimBrightness, 16)
 	heroLights.Parent = folder
 
-	-- One light over the dummies.
+	-- One light over the targets.
 	local rigLight = Make.part("RigLight", Vector3.one, black)
 	rigLight.Transparency = 1
 	rigLight.CFrame = origin * CFrame.new(0, 9, -13)
-	light(rigLight, Vector3.zero, look.DummyLight, look.DummyBrightness, 36)
+	light(rigLight, Vector3.zero, look.TargetLight, look.TargetBrightness, 36)
 	rigLight.Parent = folder
 
 	local bloom = Instance.new("BloomEffect")

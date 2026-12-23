@@ -1,6 +1,6 @@
 --!strict
--- TRACES: five white-hot lines that run along circuit paths, one to each dummy,
--- each arriving exactly as that dummy is taken over. Also the speed lines.
+-- TRACES: white-hot lines that run along circuit paths, one to each target,
+-- each arriving exactly as that target is taken over. Also the speed lines.
 
 local Workspace = game:GetService("Workspace")
 
@@ -27,7 +27,7 @@ type Path = {
 	halo: { Strip },
 	flare: any,
 	light: Part,
-	bits: { { part: BasePart, at: number, drift: Vector3 } },
+	bits: { { part: BasePart, share: number, at: number, drift: Vector3 } }, -- share: 0-1 along the path
 }
 
 local folder: Folder? = nil
@@ -41,8 +41,8 @@ local away: CFrame
 
 -- Straight runs joined by 45-degree diagonals, like a real circuit board.
 local function route(index: number): { Vector3 }
-	local target = Stage.dummyHome(index).Position
-	local x = (index - (Config.Dummies.Count + 1) / 2) * 0.8
+	local target = Stage.home(index).Position
+	local x = (index - (Stage.count() + 1) / 2) * 0.8
 	local dx = target.X - x
 	local side = math.sign(dx)
 	local first, second = math.abs(dx) * 0.4, math.abs(dx) * 0.6
@@ -70,6 +70,20 @@ local function route(index: number): { Vector3 }
 		go(0, straight * 0.3)
 	end
 	return points
+end
+
+-- Points the path at its target. Every route has the same number of pieces,
+-- so the same parts are reused for any number of targets.
+local function aim(path: Path, index: number)
+	path.points = route(index)
+	path.marks = { 0 }
+	for i = 2, #path.points do
+		path.marks[i] = path.marks[i - 1] + (path.points[i] - path.points[i - 1]).Magnitude
+	end
+	path.length = path.marks[#path.marks]
+	for _, bit in path.bits do
+		bit.at = bit.share * path.length
+	end
 end
 
 local function strips(parent: Instance, count: number, width: number, color: Color3, transparency: number): { Strip }
@@ -128,12 +142,8 @@ function Traces.prepare(low: boolean)
 	away = CFrame.new(Config.SetOrigin - Vector3.new(0, 40, 0))
 	local look = Config.Look
 
-	for index = 1, Config.Dummies.Count do
-		local points = route(index)
-		local marks = { 0 }
-		for i = 2, #points do
-			marks[i] = marks[i - 1] + (points[i] - points[i - 1]).Magnitude
-		end
+	for index = 1, Config.Targets.Most do
+		local pieces = #route(index) - 1
 		local lamp = Make.part("HeadLight", Vector3.new(0.1, 0.1, 0.1), look.Hot)
 		lamp.Transparency = 1
 		local glow = Instance.new("PointLight")
@@ -153,17 +163,18 @@ function Traces.prepare(low: boolean)
 			part.Parent = created
 			bits[i] = {
 				part = part,
-				at = random:NextNumber(0.1, 0.95) * marks[#marks],
+				share = random:NextNumber(0.1, 0.95),
+				at = 0,
 				drift = Vector3.new(random:NextNumber(-3, 3), random:NextNumber(1, 4), random:NextNumber(-2, 2)),
 			}
 		end
 		paths[index] = {
-			points = points,
-			marks = marks,
-			length = marks[#marks],
-			core = strips(created, #points - 1, 0.2, look.Green, 0),
-			tail = strips(created, #points - 1, 0.32, look.Hot, 0),
-			halo = strips(created, #points - 1, 1.3, look.Green, 0.72),
+			points = {},
+			marks = {},
+			length = 0,
+			core = strips(created, pieces, 0.2, look.Green, 0),
+			tail = strips(created, pieces, 0.32, look.Hot, 0),
+			halo = strips(created, pieces, 1.3, look.Green, 0.72),
 			flare = Flare.new(created),
 			light = lamp,
 			bits = bits,
@@ -184,6 +195,22 @@ end
 function Traces.open(ctx: any)
 	Traces.prepare(ctx.low);
 	(folder :: Folder).Parent = ctx.folder
+	for index = 1, Stage.count() do
+		aim(paths[index], index)
+	end
+	-- Start with everything put away, whatever the last scene left behind
+	for _, path in paths do
+		for _, set in { path.core, path.tail, path.halo } do
+			for _, strip in set do
+				strip.from, strip.to = 0, 0
+				strip.part.CFrame = away
+			end
+		end
+		for _, bit in path.bits do
+			bit.part.CFrame = away
+		end
+		path.light.CFrame = away
+	end
 end
 
 function Traces.update(ctx: any, t: number)
@@ -194,8 +221,9 @@ function Traces.update(ctx: any, t: number)
 	local fade = Ease.span(t, beats.Charge, beats.SkullForms)
 	local coreColor = Config.Look.Green:Lerp(Color3.new(0, 0, 0), fade)
 
-	for index, path in paths do
-		local hit = beats.Takeover + (index - 1) * Config.TakeoverStep
+	for index = 1, Stage.count() do
+		local path = paths[index]
+		local hit = Stage.hitTime(index)
 		local progress = Ease.span(t, Config.TraceLaunch, hit)
 		local head = path.length * progress ^ RUN
 		local shown = progress > 0 and fade < 1

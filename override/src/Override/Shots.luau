@@ -19,15 +19,15 @@ export type Shot = {
 
 local Shots = {}
 
--- Circles the camera past the dummies, keeping the one being hit in frame.
-local function takeoverKeys(): { Key }
+-- Circles the camera past the targets, keeping the one being hit in frame.
+local function takeoverKeys(targets: number): { Key }
 	local keys = {}
 	local first, last = Config.Beats.Takeover, Config.Beats.Charge
 	for step = 0, 4 do
 		local t = first + (last - first) * step / 4
-		-- Half a step after a dummy is hit, it is the one in the middle of the frame.
-		local hit = (t - first) / Config.TakeoverStep - 0.5
-		local angle = (hit - (Config.Dummies.Count - 1) / 2) * Config.Dummies.SpacingDegrees
+		-- Half a step after a target is hit, it is the one in the middle of the frame.
+		local hit = (t - first) / Config.TakeoverLength * targets - 0.5
+		local angle = (hit - (targets - 1) / 2) * Config.Targets.SpacingDegrees
 		local around = math.rad(angle - 13.6)
 		table.insert(keys, { t, math.sin(around) * 17.5, 3, -math.cos(around) * 17.5, -33 - angle, -4, 50, 0 })
 	end
@@ -35,7 +35,7 @@ local function takeoverKeys(): { Key }
 end
 
 -- headY is the height of this avatar's head, so tall and short avatars both frame well.
-function Shots.build(headY: number, heroWalk: number): { Shot }
+function Shots.build(headY: number, heroWalk: number, targets: number): { Shot }
 	local beats = Config.Beats
 	local s = headY / 4.5
 	local skull = Config.Skull.Center
@@ -91,7 +91,7 @@ function Shots.build(headY: number, heroWalk: number): { Shot }
 			name = "TAKEOVER",
 			start = beats.Takeover,
 			flow = true,
-			keys = takeoverKeys(),
+			keys = takeoverKeys(targets),
 		},
 		{
 			name = "CHARGE",

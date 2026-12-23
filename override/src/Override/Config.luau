@@ -20,6 +20,9 @@ Config.Debug = {
 	ShowReadout = true, -- clock and shot name, top left
 	TimeScale = 1, -- 0.25 plays the whole scene in slow motion
 	StartAt = 0, -- jump straight to a moment, e.g. 8.4 for the skull
+	-- Who gets hacked while testing: 1 to 5 entries.
+	-- "Dummy" is a plain R6 dummy, "Me" is a copy of your own avatar.
+	TestTargets = { "Dummy", "Dummy", "Dummy", "Dummy", "Dummy" },
 }
 
 -- LOOK ------------------------------------------------------------------------
@@ -33,14 +36,14 @@ Config.Look = {
 	Floor = Color3.fromRGB(4, 9, 6),
 	FloorLine = Color3.fromRGB(0, 150, 62), -- brightest a floor line gets
 
-	-- Light on you and the dummies. The set itself is black, so it stays dark.
+	-- Light on you and the targets. The set itself is black, so it stays dark.
 	Ambient = Color3.fromRGB(58, 104, 82),
 	KeyLight = Color3.fromRGB(120, 255, 185),
 	KeyBrightness = 1.6,
 	RimLight = Color3.fromRGB(0, 255, 110),
 	RimBrightness = 2.2,
-	DummyLight = Color3.fromRGB(165, 255, 150),
-	DummyBrightness = 1.4,
+	TargetLight = Color3.fromRGB(165, 255, 150),
+	TargetBrightness = 1.4,
 
 	-- Glow. A lower threshold makes more things glow.
 	BloomIntensity = 0.8,
@@ -57,8 +60,8 @@ Config.Look = {
 }
 
 -- LAYOUT (studs) --------------------------------------------------------------
-Config.Dummies = {
-	Count = 5,
+Config.Targets = {
+	Most = 5, -- extra characters in the list are left out
 	Distance = 25,
 	SpacingDegrees = 15,
 }
@@ -88,21 +91,22 @@ Config.Beats = {
 	Shutoff = 15.3,
 }
 Config.TraceLaunch = 2.75 -- the energy lines leave your feet
-Config.TakeoverStep = 0.16 -- delay between one dummy being hit and the next
-Config.ArmyFirst = 11.9 -- first dummy appears behind you
-Config.ArmyStep = 0.28
+Config.TakeoverLength = 0.8 -- the hits are spread evenly over this long
+Config.ArmyFirst = 11.9 -- first target appears behind you
+Config.ArmyLength = 1.4 -- the arrivals are spread evenly over this long
+Config.SnapAt = 10.76
 
 -- What gets typed on the main screen, and when
 Config.Typing = {
 	First = "LINK",
 	FirstAt = 0.72,
 	FirstStep = 0.12,
-	LinkedAt = 1.42, -- "OK 05/05 LINKED" appears
+	LinkedAt = 1.42, -- "OK 05/05 LINKED" appears, counting the real targets
 	Second = "OVERRIDE",
 	SecondAt = 1.7,
 	SecondStep = 0.085,
 	EnterAt = 2.42,
-	BoundAt = 1.15, -- the 5 rigs are listed as BOUND
+	BoundAt = 1.15, -- the rigs are listed as BOUND
 	BoundStep = 0.09,
 }
 
@@ -128,7 +132,7 @@ Config.ScreenGlitches = {
 }
 
 -- ASSETS YOU SUPPLY -----------------------------------------------------------
--- Not used until pass 5. Leave "" until you have one: blank entries are skipped.
+-- Leave "" until you have one: blank entries are skipped.
 -- Format: "rbxassetid://1234567890"
 Config.Sounds = {
 	Hum = "", -- 0.0   low looping hum
@@ -139,6 +143,23 @@ Config.Sounds = {
 	Explosion = "", -- 11.0  big hit
 	PoseHit = "", -- 13.7  big hit
 	PowerDown = "", -- 15.3  old TV switching off
+	Snap = "", -- 10.76 finger snap
 }
+Config.Images = {
+	GrinFace = "", -- grinning face for classic heads. Dynamic heads grin by themselves.
+}
+
+-- When each sound plays, and how loud (1 is normal)
+Config.Cues = {
+	{ Sound = "DiveHit", Time = 2.7, Volume = 1 },
+	{ Sound = "Glitch", Time = 4.4, Volume = 0.7 },
+	{ Sound = "Glitch", Time = 6.6, Volume = 0.8 },
+	{ Sound = "SkullHit", Time = 8.5, Volume = 1 },
+	{ Sound = "Snap", Time = 10.76, Volume = 1 },
+	{ Sound = "Explosion", Time = 11.0, Volume = 1 },
+	{ Sound = "PoseHit", Time = 13.7, Volume = 1 },
+	{ Sound = "PowerDown", Time = 15.3, Volume = 0.9 },
+}
+Config.HumVolume = 0.35
 
 return Config

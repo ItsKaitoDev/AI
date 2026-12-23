@@ -1,5 +1,5 @@
 --!strict
--- COLLAPSE and SKULL FORMS: long crossing light streaks burst from the dummies,
+-- COLLAPSE and SKULL FORMS: long crossing light streaks burst from the targets,
 -- spiral to one point, then weave across the edge where the skull is being built.
 
 local Workspace = game:GetService("Workspace")
@@ -14,7 +14,7 @@ local Stage = require(script.Parent.Parent.Stage)
 local Collapse = {}
 
 local beats = Config.Beats
-type Streak = { rig: number, spread: Vector3, weave: Vector3, tilt: number, spin: number, born: number }
+type Streak = { spread: Vector3, weave: Vector3, tilt: number, spin: number, born: number }
 
 local folder: Folder? = nil
 local parts: { BasePart } = {}
@@ -34,13 +34,12 @@ function Collapse.prepare(low: boolean)
 	away = CFrame.new(Config.SetOrigin - Vector3.new(0, 40, 0))
 	local look = Config.Look
 	for index = 1, if low then 35 else 95 do
-		local color = if index % 3 == 0 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.5))
+		local color = if random:NextNumber() < 0.33 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.5))
 		local part = Make.part("Streak", Vector3.new(random:NextNumber(4, 15), random:NextNumber(0.05, 0.12), 0.05), color, Enum.Material.Neon)
 		part.CFrame = away
 		part.Parent = created
 		parts[index] = part
 		streaks[index] = {
-			rig = (index - 1) % Config.Dummies.Count + 1,
 			spread = Vector3.new(random:NextNumber(-3.5, 3.5), random:NextNumber(-3, 3.5), random:NextNumber(-2, 2)),
 			weave = Vector3.new(random:NextNumber(-9, 9), random:NextNumber(-3.5, 2), random:NextNumber(0, 3)),
 			tilt = math.rad(random:NextNumber(-26, 26)),
@@ -85,7 +84,7 @@ function Collapse.update(_ctx: any, t: number)
 			frames[index] = away
 			continue
 		end
-		local feet = Rigs.position(streak.rig, math.min(t, beats.SkullForms - 0.001))
+		local feet = Rigs.position((index - 1) % Stage.count() + 1, math.min(t, beats.SkullForms - 0.001))
 		local position = edge
 		if feet then
 			position = feet.Position + Vector3.new(0, 2.6, 0) + streak.spread * (1.25 - gather * 0.7)
@@ -105,7 +104,7 @@ function Collapse.update(_ctx: any, t: number)
 		local around = Vector3.new(math.cos(angle) * 8, math.sin(angle * 1.7) * 2 - 1, 1.5)
 		local position = edge + around
 		if blend < 1 then
-			local feet = Rigs.position((index - 1) % Config.Dummies.Count + 1, math.min(t, beats.SkullForms - 0.001))
+			local feet = Rigs.position((index - 1) % Stage.count() + 1, math.min(t, beats.SkullForms - 0.001))
 			if feet then
 				position = Ease.mix(feet.Position + Vector3.new(math.sin(angle), 3, 1), position, blend)
 			end

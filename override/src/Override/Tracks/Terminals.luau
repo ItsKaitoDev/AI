@@ -62,7 +62,7 @@ local function buildMain(parent: Instance)
 	local c = main.canvas
 	local w = c.width
 	Draw.text(c, 60, 98, "~ NEURAL LINK  /  REMOTE", 52, green)
-	linkedLine = Draw.text(c, 60, 168, "OK   05/05   LINKED", 52, hot)
+	linkedLine = Draw.text(c, 60, 168, "", 52, hot)
 	Draw.line(c, 10, 240, w - 10, 240, 2, dim)
 	prompt = Draw.text(c, 60, 256, ">", 96, hot)
 	cursor = Draw.box(c, 0, 268, 40, 84, hot)
@@ -92,7 +92,7 @@ end
 
 local function buildSides(parent: Instance)
 	list = makePanel(parent, "RigList", 3.6, 2, "02 // RIGS")
-	for index = 1, Config.Dummies.Count do
+	for index = 1, Config.Targets.Most do
 		boundRows[index] = Draw.text(list.canvas, 50, 90 + (index - 1) * 52, string.format("RIG_%02d  //  BOUND", index), 42, green)
 	end
 	channels = makePanel(parent, "Channels", 2.4, 2, "03 // CHANNELS")
@@ -146,6 +146,7 @@ end
 
 function Terminals.open(ctx: any)
 	Terminals.prepare(ctx.low)
+	linkedLine.Text = string.format("OK   %02d/%02d   LINKED", #ctx.rigs, #ctx.rigs)
 	local origin = Stage.origin()
 	local s = ctx.headY / 4.5
 	local function at(x: number, y: number, z: number, yaw: number): CFrame
@@ -214,7 +215,7 @@ function Terminals.update(_ctx: any, t: number)
 	setText(readout, string.format("%05.2f", (t * 31.7) % 100))
 
 	for index, row in boundRows do
-		row.Visible = t >= typing.BoundAt + (index - 1) * typing.BoundStep
+		row.Visible = index <= Stage.count() and t >= typing.BoundAt + (index - 1) * typing.BoundStep
 	end
 	local beat = math.floor(t * 10)
 	for index, bar in bars do

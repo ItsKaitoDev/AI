@@ -14,6 +14,130 @@ end
 local package = make("Folder", "Override", nil)
 local tracks = make("Folder", "Tracks", package)
 local made = {}
+local HANDOFF = [==[
+-- Project notes. The same text is in HANDOFF.md.
+return [=[
+# OVERRIDE handoff
+
+A 15.6-second hacker cutscene ability for Roblox, written in Luau.
+Everything is in this folder on GitHub: ItsKaitoDev/AI, branch claude/eloquent-babbage-2g7zoa, folder override.
+
+## Finished
+
+- Pass 1: config, V key and pill, master clock, camera, cleanup. Tested in real Studio, works.
+- Pass 2: room, circuit floor, code rain, lighting. Tested in real Studio, works.
+- Pass 3: terminals, typing, energy lines, takeover effect.
+- Pass 4: tendrils, collapse, skull, explosion.
+- Character list: the cutscene takes 1 to 5 character models, R6 or R15, mixed is fine.
+- Pass 5: animation, army, TV shutoff, sound player, frame rate report.
+
+Passes 3, 4, 5 and the character list pass simulated tests, but nobody has reported on them in real Studio yet.
+
+## Installing
+
+`install.luau` holds every script. In Studio: click Stop, paste the whole file into the Command Bar, Run, then Play and V.
+Running it again replaces the scripts, including any edits made to Config in Studio. Copy your sound IDs out first,
+or put them in `src/Override/Config.luau` and run `python3 build.py`.
+
+## Every script
+
+Paths on the left are inside `override/src`. On the right is where the installer puts them in Studio.
+
+| File | In Studio | Job |
+| --- | --- | --- |
+| Server/OverrideServer.server.luau | ServerScriptService/OverrideServer | Checks activation and cooldown, holds you still, always lets go |
+| Client/OverrideClient.client.luau | StarterPlayer/StarterPlayerScripts/OverrideClient | Pill, V key, starts the scene |
+| Override/Config.luau | ReplicatedStorage/Override/Config | Every number and asset ID |
+| Override/Director.luau | ReplicatedStorage/Override/Director | Master clock, start, stop, restore |
+| Override/Stage.luau | ReplicatedStorage/Override/Stage | The set, who is in it, where they stand |
+| Override/Actor.luau | ReplicatedStorage/Override/Actor | Copies any R6 or R15 character, adds the hacked look |
+| Override/Pose.luau | ReplicatedStorage/Override/Pose | One pose format for both rig types |
+| Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing |
+| Override/Shots.luau | ReplicatedStorage/Override/Shots | Camera keyframes and shake |
+| Override/Overlay.luau | ReplicatedStorage/Override/Overlay | Black, flashes, screen glitches, TV shutoff, test readout |
+| Override/Snapshot.luau | ReplicatedStorage/Override/Snapshot | Remembers and restores settings |
+| Override/Strokes.luau | ReplicatedStorage/Override/Strokes | Key press times for hands and clicks |
+| Override/FrameRate.luau | ReplicatedStorage/Override/FrameRate | Prints FPS after each run |
+| Override/Ease, Make, Draw, Flare, Glitch, Bolt (.luau) | ReplicatedStorage/Override | Small helpers: easing, parts, screen drawing, flares, glitch bars, lightning |
+| Override/Tracks/World.luau | ReplicatedStorage/Override/Tracks/World | Room, floor, lights, bloom |
+| Override/Tracks/CodeRain.luau | same folder/CodeRain | Falling characters |
+| Override/Tracks/Terminals.luau | same folder/Terminals | Keyboard, screens, typing |
+| Override/Tracks/Traces.luau | same folder/Traces | Energy lines, sparks, speed lines |
+| Override/Tracks/Rigs.luau | same folder/Rigs | Targets: takeover, lift, collapse, army |
+| Override/Tracks/Tendrils.luau | same folder/Tendrils | Hand glow and tendrils |
+| Override/Tracks/Collapse.luau | same folder/Collapse | Crossing light streaks |
+| Override/Tracks/Skull.luau | same folder/Skull | Giant character skull |
+| Override/Tracks/Explosion.luau | same folder/Explosion | Burst, dome, ring, debris |
+| Override/Tracks/Hero.luau | same folder/Hero | Your animation, grin and finger snap |
+| Override/Tracks/Sound.luau | same folder/Sound | Plays the sounds |
+
+HANDOFF.md is also installed as ServerStorage/OVERRIDE_Handoff.
+Nothing goes in ServerStorage that the game needs: that module can be deleted.
+
+## How the master clock works
+
+- Director.play saves the time once. Every frame it works out `t`, the seconds since then.
+- Each track has `update(ctx, t)` and draws the scene for that exact `t`. Nothing waits on anything else, so a slow frame never pushes things out of step.
+- Tracks can also have `prepare(low)` (build parts once, when you join), `open(ctx)` and `close()`.
+- `ctx` holds folder, hero, rigs (the 1 to 5 targets), headY, heroWalk, low and camera.
+- Everything the scene changes goes on an undo list. Finishing, dying, resetting or an error all run that list.
+- To add an effect: make a module in Tracks, add it to the list in Director and to the list in build.py.
+
+## How Config works
+
+- Beats: when each part of the scene starts. TraceLaunch, TakeoverLength, ArmyFirst, ArmyLength and SnapAt fine-tune it. Shots.luau has its own times, so change both.
+- Look: colors, light, glow. Quality: "Auto", "High" or "Low".
+- Targets, Skull, SetOrigin: where things stand.
+- Typing, Impacts, Flashes, ScreenGlitches: the smaller timed effects.
+- Sounds and Images: asset IDs. Cues: when each sound plays and how loud.
+- Debug: ShowReadout (turn off before publishing), TimeScale (0.25 is slow motion), StartAt (8.4 jumps to the skull), TestTargets.
+
+## Giving it real characters
+
+    Director.play({ characterA, characterB }, function(reason) end)
+
+- Takes any list of character models. It copies them and never changes the originals.
+- Models without a HumanoidRootPart, Head or Humanoid are skipped, and so is anything after the fifth.
+- Returns false if nobody usable is left. The callback runs once, after everything is restored.
+- Right now OverrideClient passes TestTargets.get(). Config.Debug.TestTargets takes "Dummy" or "Me" (a copy of your avatar).
+
+## Asset IDs
+
+None supplied yet, so every slot is blank and the scene is silent. No IDs were invented.
+
+| Slot in Config | Needed for | Time |
+| --- | --- | --- |
+| Sounds.Hum | low looping hum | 0.0 |
+| Sounds.KeyClick | one key press | 0.0 to 2.4 |
+| Sounds.DiveHit | big hit | 2.7 |
+| Sounds.Glitch | glitch noise | 4.4 and 6.6 |
+| Sounds.SkullHit | big hit | 8.5 |
+| Sounds.Snap | finger snap (extra) | 10.76 |
+| Sounds.Explosion | big hit | 11.0 |
+| Sounds.PoseHit | big hit | 13.7 |
+| Sounds.PowerDown | old TV switching off | 15.3 |
+| Images.GrinFace | grinning face, only for classic heads | 10.4 |
+
+No textures, meshes or animations are needed: they are all made in code.
+
+## Known bugs and limits
+
+- No known crashes. Real frame rate is unknown. After each full run the Output window prints average and slowest FPS.
+- Classic (not dynamic) heads only grin if Images.GrinFace is filled in.
+- Big hair, masks or helmets can cover the glowing eyes, and bulky jackets can cover the chest skull.
+- Copying detailed avatars happens when V is pressed, so there may be a short hitch at the start.
+- The simulator used for testing is not in this repo. It was made in the chat session and is lost when that ends.
+- Only the player who pressed V sees the scene. To everyone else that player stands still.
+
+## Left to do
+
+1. Test in real Studio: "Dummy" targets, then "Me", then a list of just one.
+2. Send the FPS line from Output. If it is low, reduce part counts (search for "if low then" in the Tracks).
+3. Fill in the sound IDs.
+4. Later, not started: real players as targets, and killing them. The server must choose the targets and do the killing. The client should only be told who they are.
+5. Set Debug.ShowReadout to false before publishing.
+]=]
+]==]
 made.Config = make("ModuleScript", "Config", package, [==[
 --!strict
 -- Every number and asset ID you are likely to change lives here.
@@ -37,6 +161,9 @@ Config.Debug = {
 	ShowReadout = true, -- clock and shot name, top left
 	TimeScale = 1, -- 0.25 plays the whole scene in slow motion
 	StartAt = 0, -- jump straight to a moment, e.g. 8.4 for the skull
+	-- Who gets hacked while testing: 1 to 5 entries.
+	-- "Dummy" is a plain R6 dummy, "Me" is a copy of your own avatar.
+	TestTargets = { "Dummy", "Dummy", "Dummy", "Dummy", "Dummy" },
 }
 
 -- LOOK ------------------------------------------------------------------------
@@ -50,14 +177,14 @@ Config.Look = {
 	Floor = Color3.fromRGB(4, 9, 6),
 	FloorLine = Color3.fromRGB(0, 150, 62), -- brightest a floor line gets
 
-	-- Light on you and the dummies. The set itself is black, so it stays dark.
+	-- Light on you and the targets. The set itself is black, so it stays dark.
 	Ambient = Color3.fromRGB(58, 104, 82),
 	KeyLight = Color3.fromRGB(120, 255, 185),
 	KeyBrightness = 1.6,
 	RimLight = Color3.fromRGB(0, 255, 110),
 	RimBrightness = 2.2,
-	DummyLight = Color3.fromRGB(165, 255, 150),
-	DummyBrightness = 1.4,
+	TargetLight = Color3.fromRGB(165, 255, 150),
+	TargetBrightness = 1.4,
 
 	-- Glow. A lower threshold makes more things glow.
 	BloomIntensity = 0.8,
@@ -74,8 +201,8 @@ Config.Look = {
 }
 
 -- LAYOUT (studs) --------------------------------------------------------------
-Config.Dummies = {
-	Count = 5,
+Config.Targets = {
+	Most = 5, -- extra characters in the list are left out
 	Distance = 25,
 	SpacingDegrees = 15,
 }
@@ -105,21 +232,22 @@ Config.Beats = {
 	Shutoff = 15.3,
 }
 Config.TraceLaunch = 2.75 -- the energy lines leave your feet
-Config.TakeoverStep = 0.16 -- delay between one dummy being hit and the next
-Config.ArmyFirst = 11.9 -- first dummy appears behind you
-Config.ArmyStep = 0.28
+Config.TakeoverLength = 0.8 -- the hits are spread evenly over this long
+Config.ArmyFirst = 11.9 -- first target appears behind you
+Config.ArmyLength = 1.4 -- the arrivals are spread evenly over this long
+Config.SnapAt = 10.76
 
 -- What gets typed on the main screen, and when
 Config.Typing = {
 	First = "LINK",
 	FirstAt = 0.72,
 	FirstStep = 0.12,
-	LinkedAt = 1.42, -- "OK 05/05 LINKED" appears
+	LinkedAt = 1.42, -- "OK 05/05 LINKED" appears, counting the real targets
 	Second = "OVERRIDE",
 	SecondAt = 1.7,
 	SecondStep = 0.085,
 	EnterAt = 2.42,
-	BoundAt = 1.15, -- the 5 rigs are listed as BOUND
+	BoundAt = 1.15, -- the rigs are listed as BOUND
 	BoundStep = 0.09,
 }
 
@@ -145,7 +273,7 @@ Config.ScreenGlitches = {
 }
 
 -- ASSETS YOU SUPPLY -----------------------------------------------------------
--- Not used until pass 5. Leave "" until you have one: blank entries are skipped.
+-- Leave "" until you have one: blank entries are skipped.
 -- Format: "rbxassetid://1234567890"
 Config.Sounds = {
 	Hum = "", -- 0.0   low looping hum
@@ -156,7 +284,24 @@ Config.Sounds = {
 	Explosion = "", -- 11.0  big hit
 	PoseHit = "", -- 13.7  big hit
 	PowerDown = "", -- 15.3  old TV switching off
+	Snap = "", -- 10.76 finger snap
 }
+Config.Images = {
+	GrinFace = "", -- grinning face for classic heads. Dynamic heads grin by themselves.
+}
+
+-- When each sound plays, and how loud (1 is normal)
+Config.Cues = {
+	{ Sound = "DiveHit", Time = 2.7, Volume = 1 },
+	{ Sound = "Glitch", Time = 4.4, Volume = 0.7 },
+	{ Sound = "Glitch", Time = 6.6, Volume = 0.8 },
+	{ Sound = "SkullHit", Time = 8.5, Volume = 1 },
+	{ Sound = "Snap", Time = 10.76, Volume = 1 },
+	{ Sound = "Explosion", Time = 11.0, Volume = 1 },
+	{ Sound = "PoseHit", Time = 13.7, Volume = 1 },
+	{ Sound = "PowerDown", Time = 15.3, Volume = 0.9 },
+}
+Config.HumVolume = 0.35
 
 return Config
 ]==])
@@ -588,6 +733,573 @@ end
 
 return Bolt
 ]==])
+made.Pose = make("ModuleScript", "Pose", package, [==[
+--!strict
+-- Poses a character by bending its joints. The same pose works on R6 and R15:
+-- angles are written for the body (forward, out to the side), not for one rig's joints.
+
+local Pose = {}
+
+type Joint = { motor: Motor6D, position: Vector3, rotation: CFrame }
+export type Joints = {
+	byName: { [string]: Joint },
+	upper: number, -- hip to knee (R6: the whole leg)
+	lower: number, -- knee to floor (R6: 0)
+}
+
+-- All angles in degrees. Anything left out is 0, which is standing straight.
+export type Angles = {
+	rightArm: number?, -- forward and up: 90 points ahead, 180 straight up
+	rightOut: number?, -- away from the body
+	rightElbow: number?,
+	leftArm: number?,
+	leftOut: number?,
+	leftElbow: number?,
+	rightLeg: number?, -- forward
+	rightKnee: number?, -- negative bends it
+	leftLeg: number?,
+	leftKnee: number?,
+	legsOut: number?,
+	lean: number?, -- forward
+	twist: number?, -- right shoulder forward
+	nod: number?, -- positive looks up
+	tilt: number?, -- head to one side
+}
+
+local FIELDS = {
+	"rightArm", "rightOut", "rightElbow", "leftArm", "leftOut", "leftElbow",
+	"rightLeg", "rightKnee", "leftLeg", "leftKnee", "legsOut", "lean", "twist", "nod", "tilt",
+}
+
+-- "Right Shoulder" (R6) and "RightShoulder" (R15) become the same name.
+local function plainName(name: string): string
+	local short = string.gsub(name, " ", "")
+	return if short == "RootJoint" then "Root" else short
+end
+
+-- Newer avatars are held together by AnimationConstraints. Swap them for Motor6Ds.
+local function useMotors(model: Model)
+	for _, item in model:GetDescendants() do
+		if item:IsA("AnimationConstraint") then
+			local a, b = item.Attachment0, item.Attachment1
+			if a and b then
+				local motor = Instance.new("Motor6D")
+				motor.Name = item.Name
+				motor.Part0 = a.Parent :: BasePart
+				motor.Part1 = b.Parent :: BasePart
+				motor.C0 = a.CFrame
+				motor.C1 = b.CFrame
+				motor.Parent = item.Parent
+			end
+			item:Destroy()
+		elseif item:IsA("BallSocketConstraint") or item:IsA("NoCollisionConstraint") then
+			item:Destroy()
+		end
+	end
+end
+
+-- `height` is the root part's height above the floor when standing.
+function Pose.joints(model: Model, height: number): Joints
+	useMotors(model)
+	local byName: { [string]: Joint } = {}
+	for _, item in model:GetDescendants() do
+		if item:IsA("Motor6D") and item.Part0 and item.Part1 then
+			item.Transform = CFrame.identity
+			byName[plainName(item.Name)] = { motor = item, position = item.C0.Position, rotation = item.C0.Rotation }
+		end
+	end
+	local hip, knee, root = byName.RightHip, byName.RightKnee, byName.Root
+	local leg = 2
+	if hip then
+		leg = height + hip.position.Y
+		if root then
+			leg += root.position.Y - root.motor.C1.Position.Y
+		end
+	end
+	local upper = leg
+	if hip and knee then
+		upper = math.clamp(hip.motor.C1.Position.Y - knee.position.Y, 0, leg)
+	end
+	return { byName = byName, upper = upper, lower = leg - upper }
+end
+
+function Pose.mix(a: Angles, b: Angles, u: number): Angles
+	local from, to, mixed = a :: any, b :: any, {} :: any
+	for _, field in FIELDS do
+		local start = from[field] or 0
+		mixed[field] = start + ((to[field] or 0) - start) * u
+	end
+	return mixed
+end
+
+function Pose.apply(joints: Joints, angles: Angles)
+	local a = angles :: any
+	local byName = joints.byName
+	local function get(field: string): number
+		return math.rad(a[field] or 0)
+	end
+	local function bend(name: string, rotation: CFrame, offset: Vector3?)
+		local joint = byName[name]
+		if joint then
+			local position = if offset then joint.position + offset else joint.position
+			local wanted = CFrame.new(position) * rotation * joint.rotation
+			if joint.motor.C0 ~= wanted then
+				joint.motor.C0 = wanted
+			end
+		end
+	end
+
+	local lean, twist = get("lean"), get("twist")
+	local body = CFrame.Angles(0, twist, 0) * CFrame.Angles(-lean, 0, 0)
+	local hasWaist = byName.Waist ~= nil
+	local tallest = 0
+	for _, side in { "right", "left" } do
+		local name = if side == "right" then "Right" else "Left"
+		local sign = if side == "right" then 1 else -1
+
+		local arm, elbow = get(side .. "Arm"), get(side .. "Elbow")
+		if not byName[name .. "Elbow"] then
+			-- R6 has no elbows, so the shoulder does their bending: most of it when
+			-- the arm hangs low, all of it when the arm is raised.
+			local raised = math.clamp((arm - math.rad(30)) / math.rad(25), 0, 1)
+			arm += elbow * (0.7 + 0.3 * raised)
+		end
+		bend(name .. "Shoulder", CFrame.Angles(arm, 0, 0) * CFrame.Angles(0, 0, sign * get(side .. "Out")))
+		bend(name .. "Elbow", CFrame.Angles(elbow, 0, 0))
+
+		local leg, knee, out = get(side .. "Leg"), get(side .. "Knee"), get("legsOut")
+		if not byName[name .. "Knee"] then
+			leg += knee / 2
+			knee = 0
+		end
+		local hip = CFrame.Angles(leg, 0, 0) * CFrame.Angles(0, 0, sign * out)
+		-- R6 leans its whole body, so its legs turn back to stay under it.
+		bend(name .. "Hip", if hasWaist then hip else body:Inverse() * hip)
+		bend(name .. "Knee", CFrame.Angles(knee, 0, 0))
+		bend(name .. "Ankle", CFrame.Angles(-(leg + knee) * 0.8, 0, 0))
+		tallest = math.max(tallest, (math.cos(leg) * joints.upper + math.cos(leg + knee) * joints.lower) * math.cos(out))
+	end
+
+	-- Sink the body until the lower foot touches the floor.
+	local sink = Vector3.new(0, tallest - joints.upper - joints.lower, 0)
+	bend("Root", if hasWaist then CFrame.identity else body, sink)
+	bend("Waist", body)
+	bend("Neck", CFrame.Angles(get("nod"), 0, 0) * CFrame.Angles(0, 0, get("tilt")))
+end
+
+return Pose
+]==])
+made.Actor = make("ModuleScript", "Actor", package, [==[
+--!strict
+-- Makes the local copies the scene uses. Works with any R6 or R15 character.
+-- The original character is never changed.
+
+local Config = require(script.Parent.Config)
+local Draw = require(script.Parent.Draw)
+local Pose = require(script.Parent.Pose)
+
+local Actor = {}
+
+export type Actor = {
+	model: Model,
+	root: BasePart,
+	height: number, -- root part above the floor
+	headY: number, -- middle of the head above the floor
+	scale: number, -- 1 is a standard R6 body
+	joints: Pose.Joints,
+}
+
+-- An actor that can be taken over
+export type Rig = Actor & {
+	limbs: { BasePart }, -- body parts except the head
+	eyes: { BasePart }, -- glowing, hidden until hacked
+	emblem: SurfaceGui,
+	outline: Highlight,
+	headSkin: { Instance }, -- turns black first
+	bodySkin: { Instance },
+}
+
+-- Not wanted on a copy
+local REMOVE = {
+	"LuaSourceContainer", "Tool", "ForceField", "Sound", "BillboardGui", "BodyMover",
+	"ParticleEmitter", "Trail", "Highlight", "BodyColors",
+}
+
+-- Chest emblem, one character per pixel
+local SKULL = {
+	"..#######..",
+	".#########.",
+	"###########",
+	"###########",
+	"#...###...#",
+	"#...###...#",
+	"#...###...#",
+	"#####.#####",
+	".###...###.",
+	"..#######..",
+	"..#.#.#.#..",
+	"..#.#.#.#..",
+}
+
+function Actor.usable(character: any): boolean
+	if typeof(character) ~= "Instance" or not character:IsA("Model") then
+		return false
+	end
+	local root, head = character:FindFirstChild("HumanoidRootPart"), character:FindFirstChild("Head")
+	return root ~= nil
+		and head ~= nil
+		and root:IsA("BasePart")
+		and head:IsA("BasePart")
+		and character:FindFirstChildOfClass("Humanoid") ~= nil
+end
+
+function Actor.clone(character: Model, name: string): Actor
+	local wasArchivable = character.Archivable
+	character.Archivable = true
+	local model = character:Clone()
+	character.Archivable = wasArchivable
+	model.Name = name
+
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.Anchored = false
+			item.CanCollide = false
+			item.CanTouch = false
+			item.CanQuery = false
+			-- First-person players have their own body hidden; the copy must show.
+			item.LocalTransparencyModifier = 0
+		else
+			for _, class in REMOVE do
+				if item:IsA(class) then
+					item:Destroy()
+					break
+				end
+			end
+		end
+	end
+
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	local head = model:FindFirstChild("Head") :: BasePart
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	root.Anchored = true
+	model.PrimaryPart = root
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+
+	-- Height of the root part above the floor when standing
+	local height = root.Size.Y / 2 + humanoid.HipHeight
+	if humanoid.RigType == Enum.HumanoidRigType.R6 then
+		local leg = model:FindFirstChild("Left Leg") :: BasePart?
+		height += if leg then leg.Size.Y else 2
+	end
+	local headY = height + root.Size.Y / 2 + head.Size.Y / 2
+	return {
+		model = model,
+		root = root,
+		height = height,
+		headY = headY,
+		scale = headY / 4.5,
+		joints = Pose.joints(model, height),
+	}
+end
+
+local function attach(part: BasePart, to: BasePart, offset: CFrame, model: Model)
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Massless = true
+	local weld = Instance.new("Weld")
+	weld.Part0 = to
+	weld.Part1 = part
+	weld.C0 = offset
+	weld.Parent = part
+	part.Parent = model
+end
+
+local function makeEmblem(model: Model, torso: BasePart): SurfaceGui
+	-- On its own clear plate, so it looks the same on flat and curved chests.
+	local size = math.min(torso.Size.X, 2.4)
+	local plate = Instance.new("Part")
+	plate.Name = "EmblemPlate"
+	plate.Transparency = 1
+	plate.Size = Vector3.new(size, size, 0.05)
+	attach(plate, torso, CFrame.new(0, 0, -torso.Size.Z / 2 - 0.05), model)
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Emblem"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 60
+	gui.LightInfluence = 0
+	gui.Brightness = 1.8
+	gui.Enabled = false
+	gui.Parent = plate
+	local canvas = { parent = gui, width = 120, height = 120 }
+	local hot, green = Config.Look.Hot, Config.Look.Green
+	for row, text in SKULL do
+		-- Merge neighboring pixels into one bar
+		local from = 1
+		while from <= #text do
+			local first, last = string.find(text, "#+", from)
+			if not first or not last then
+				break
+			end
+			Draw.box(canvas, 38 + (first - 1) * 4, 34 + (row - 1) * 4, (last - first + 1) * 4, 4.2, hot)
+			from = last + 1
+		end
+	end
+	for _, side in { -1, 1 } do
+		Draw.outline(canvas, { 60 + side * 28, 52, 60 + side * 40, 52, 60 + side * 50, 40, 60 + side * 50, 20 }, 1.6, green)
+		Draw.outline(canvas, { 60 + side * 28, 66, 60 + side * 44, 66, 60 + side * 50, 74, 60 + side * 50, 98 }, 1.6, green)
+	end
+	return gui
+end
+
+local function makeEyes(model: Model, head: BasePart): { BasePart }
+	-- R6 heads are drawn by a mesh that is a different size from the part.
+	local size = head.Size
+	local mesh = head:FindFirstChildOfClass("SpecialMesh")
+	local tall = if mesh then size.Y * 1.25 else size.Y
+	local deep = if mesh then size.Y * 1.25 else size.Z
+	local unit = tall / 1.25
+	local eyes = {}
+	for index, side in { -1, 1 } do
+		local eye = Instance.new("Part")
+		eye.Name = "HackedEye"
+		eye.Size = Vector3.new(0.4, 0.24, 0.12) * unit
+		eye.Color = Config.Look.Hot
+		eye.Material = Enum.Material.Neon
+		eye.Transparency = 1
+		local oval = Instance.new("SpecialMesh")
+		oval.MeshType = Enum.MeshType.Sphere
+		oval.Parent = eye
+		local place = CFrame.new(side * 0.27 * unit, 0.12 * unit, -deep * 0.465)
+		attach(eye, head, place * CFrame.Angles(0, -side * 0.19, math.rad(-side * 24)), model)
+		eyes[index] = eye
+	end
+	return eyes
+end
+
+function Actor.rig(character: Model, name: string): Rig
+	local rig = Actor.clone(character, name) :: any
+	local model: Model = rig.model
+	local head = model:FindFirstChild("Head") :: BasePart
+	local torso = (model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or rig.root) :: BasePart
+
+	-- Listed before the eyes and emblem are added, because those stay bright.
+	rig.limbs, rig.headSkin, rig.bodySkin = {}, {}, {}
+	for _, item in model:GetDescendants() do
+		if item == head or item:IsDescendantOf(head) or item:FindFirstAncestorOfClass("Accessory") then
+			table.insert(rig.headSkin, item)
+		else
+			table.insert(rig.bodySkin, item)
+		end
+		if item:IsA("BasePart") and item.Parent == model and item ~= rig.root and item ~= head and item.Size.Magnitude > 0.6 then
+			table.insert(rig.limbs, item)
+		end
+	end
+
+	rig.eyes = makeEyes(model, head)
+	rig.emblem = makeEmblem(model, torso)
+	local outline = Instance.new("Highlight")
+	outline.FillColor = Config.Look.Green
+	outline.FillTransparency = 1
+	outline.OutlineColor = Config.Look.Green
+	outline.DepthMode = Enum.HighlightDepthMode.Occluded
+	outline.Enabled = false
+	outline.Parent = model
+	rig.outline = outline
+	return rig
+end
+
+-- Turns parts of a copy into the black hacked body. The copy is thrown away
+-- after the scene, so nothing has to be turned back.
+function Actor.blacken(items: { Instance })
+	for _, item in items do
+		if item:IsA("BasePart") then
+			item.Color = Config.Look.HackedBody
+			item.Material = Enum.Material.SmoothPlastic
+			if item:IsA("MeshPart") then
+				item.TextureID = ""
+			end
+		elseif item:IsA("SpecialMesh") then
+			item.TextureId = ""
+		elseif item:IsA("Decal") then
+			item.Transparency = 1
+		elseif item:IsA("SurfaceAppearance") or item:IsA("Clothing") or item:IsA("ShirtGraphic") then
+			item:Destroy()
+		end
+	end
+end
+
+return Actor
+]==])
+made.TestTargets = make("ModuleScript", "TestTargets", package, [==[
+--!strict
+-- Stand-in targets for testing, chosen in Config.Debug.TestTargets.
+-- Real targets will replace this: pass Director.play any list of 1 to 5 characters.
+
+local Players = game:GetService("Players")
+
+local Config = require(script.Parent.Config)
+
+local TestTargets = {}
+
+local dummy: Model? = nil
+
+-- A plain R6 dummy with standard joints
+local function makeDummy(): Model
+	local model = Instance.new("Model")
+	model.Name = "Dummy"
+	local yellow = Color3.fromRGB(245, 205, 48)
+	local brown = Color3.fromRGB(170, 85, 40)
+	local gray = Color3.fromRGB(163, 162, 165)
+	local dark = Color3.fromRGB(20, 20, 20)
+
+	local function part(name: string, size: Vector3, color: Color3): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Massless = true
+		p.Parent = model
+		return p
+	end
+	local function joint(name: string, a: BasePart, b: BasePart, c0: CFrame, c1: CFrame)
+		local motor = Instance.new("Motor6D")
+		motor.Name = name
+		motor.Part0 = a
+		motor.Part1 = b
+		motor.C0 = c0
+		motor.C1 = c1
+		motor.Parent = a
+	end
+
+	local root = part("HumanoidRootPart", Vector3.new(2, 2, 1), gray)
+	root.Transparency = 1
+	local torso = part("Torso", Vector3.new(2, 2, 1), brown)
+	local head = part("Head", Vector3.new(2, 1, 1), yellow)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Head
+	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+	mesh.Parent = head
+
+	local limb = Vector3.new(1, 2, 1)
+	local flip = CFrame.Angles(-math.pi / 2, 0, math.pi)
+	local right = CFrame.Angles(0, math.pi / 2, 0)
+	local left = CFrame.Angles(0, -math.pi / 2, 0)
+	joint("RootJoint", root, torso, flip, flip)
+	joint("Neck", torso, head, CFrame.new(0, 1, 0) * flip, CFrame.new(0, -0.5, 0) * flip)
+	joint("Right Shoulder", torso, part("Right Arm", limb, yellow), CFrame.new(1, 0.5, 0) * right, CFrame.new(-0.5, 0.5, 0) * right)
+	joint("Left Shoulder", torso, part("Left Arm", limb, yellow), CFrame.new(-1, 0.5, 0) * left, CFrame.new(0.5, 0.5, 0) * left)
+	joint("Right Hip", torso, part("Right Leg", limb, gray), CFrame.new(1, -1, 0) * right, CFrame.new(0.5, 1, 0) * right)
+	joint("Left Hip", torso, part("Left Leg", limb, gray), CFrame.new(-1, -1, 0) * left, CFrame.new(-0.5, 1, 0) * left)
+
+	local function feature(name: string, size: Vector3, x: number, y: number)
+		local p = part(name, size, dark)
+		joint(name, head, p, CFrame.new(x, y, -0.58) * CFrame.Angles(0, -x * 0.7, 0), CFrame.identity)
+	end
+	feature("FaceLeft", Vector3.new(0.09, 0.2, 0.06), -0.2, 0.12)
+	feature("FaceRight", Vector3.new(0.09, 0.2, 0.06), 0.2, 0.12)
+	feature("FaceMouth", Vector3.new(0.4, 0.05, 0.06), 0, -0.22)
+
+	Instance.new("Humanoid").Parent = model
+	model.PrimaryPart = root
+	return model
+end
+
+function TestTargets.get(): { Model }
+	local list = {}
+	for _, kind in Config.Debug.TestTargets do
+		local character = Players.LocalPlayer.Character
+		if kind == "Me" and character then
+			table.insert(list, character)
+		else
+			local made = dummy or makeDummy()
+			dummy = made
+			table.insert(list, made)
+		end
+	end
+	return list
+end
+
+return TestTargets
+]==])
+made.Strokes = make("ModuleScript", "Strokes", package, [==[
+--!strict
+-- The moment of every key press in HACK, shared by the hands and the click sounds.
+
+local Config = require(script.Parent.Config)
+
+local typing = Config.Typing
+local times: { number } = {}
+for at = 0.05, typing.FirstAt - 0.1, 0.11 do
+	table.insert(times, at) -- fingers already busy before the first word shows
+end
+for index = 1, #typing.First do
+	table.insert(times, typing.FirstAt + (index - 1) * typing.FirstStep)
+end
+for index = 1, #typing.Second do
+	table.insert(times, typing.SecondAt + (index - 1) * typing.SecondStep)
+end
+table.insert(times, typing.EnterAt)
+
+return times
+]==])
+made.FrameRate = make("ModuleScript", "FrameRate", package, [==[
+--!strict
+-- Measures how smoothly the scene ran and prints it in the Output window.
+
+local Config = require(script.Parent.Config)
+
+local FrameRate = {}
+FrameRate.__index = FrameRate
+
+local WINDOW = 0.5 -- seconds averaged for "slowest"
+
+function FrameRate.new()
+	return setmetatable({ first = nil, windowStart = 0, frames = 0, total = 0, last = 0, slowest = math.huge, slowestAt = 0 }, FrameRate)
+end
+
+function FrameRate.frame(self: any, now: number, t: number)
+	if not self.first then
+		self.first, self.windowStart = now, now
+		return
+	end
+	self.last = now
+	self.total += 1
+	self.frames += 1
+	local length = now - self.windowStart
+	if length >= WINDOW then
+		local rate = self.frames / length
+		if rate < self.slowest then
+			self.slowest, self.slowestAt = rate, t
+		end
+		self.windowStart, self.frames = now, 0
+	end
+end
+
+function FrameRate.report(self: any, low: boolean)
+	if not Config.Debug.ShowReadout or self.total < 30 then
+		return
+	end
+	print(
+		string.format(
+			"[Override] %s quality: average %d FPS, slowest %d FPS near %.1f seconds",
+			if low then "Low" else "High",
+			math.round(self.total / (self.last - self.first)),
+			math.round(self.slowest),
+			self.slowestAt
+		)
+	)
+end
+
+return FrameRate
+]==])
 made.Shots = make("ModuleScript", "Shots", package, [==[
 --!strict
 -- The camera, as keyframes measured from the reference stills.
@@ -610,15 +1322,15 @@ export type Shot = {
 
 local Shots = {}
 
--- Circles the camera past the dummies, keeping the one being hit in frame.
-local function takeoverKeys(): { Key }
+-- Circles the camera past the targets, keeping the one being hit in frame.
+local function takeoverKeys(targets: number): { Key }
 	local keys = {}
 	local first, last = Config.Beats.Takeover, Config.Beats.Charge
 	for step = 0, 4 do
 		local t = first + (last - first) * step / 4
-		-- Half a step after a dummy is hit, it is the one in the middle of the frame.
-		local hit = (t - first) / Config.TakeoverStep - 0.5
-		local angle = (hit - (Config.Dummies.Count - 1) / 2) * Config.Dummies.SpacingDegrees
+		-- Half a step after a target is hit, it is the one in the middle of the frame.
+		local hit = (t - first) / Config.TakeoverLength * targets - 0.5
+		local angle = (hit - (targets - 1) / 2) * Config.Targets.SpacingDegrees
 		local around = math.rad(angle - 13.6)
 		table.insert(keys, { t, math.sin(around) * 17.5, 3, -math.cos(around) * 17.5, -33 - angle, -4, 50, 0 })
 	end
@@ -626,7 +1338,7 @@ local function takeoverKeys(): { Key }
 end
 
 -- headY is the height of this avatar's head, so tall and short avatars both frame well.
-function Shots.build(headY: number, heroWalk: number): { Shot }
+function Shots.build(headY: number, heroWalk: number, targets: number): { Shot }
 	local beats = Config.Beats
 	local s = headY / 4.5
 	local skull = Config.Skull.Center
@@ -682,7 +1394,7 @@ function Shots.build(headY: number, heroWalk: number): { Shot }
 			name = "TAKEOVER",
 			start = beats.Takeover,
 			flow = true,
-			keys = takeoverKeys(),
+			keys = takeoverKeys(targets),
 		},
 		{
 			name = "CHARGE",
@@ -848,269 +1560,53 @@ return Shots
 ]==])
 made.Stage = make("ModuleScript", "Stage", package, [==[
 --!strict
--- Builds the actors: a local copy of your avatar and five R6 dummies.
--- Your real character never leaves its place on the map.
+-- Holds the set and the actors: a copy of your avatar and copies of 1 to 5 targets.
+-- The real characters never leave their places on the map.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
+local Actor = require(script.Parent.Actor)
 local Config = require(script.Parent.Config)
-local Draw = require(script.Parent.Draw)
 
 local Stage = {}
 
-export type Actor = {
-	model: Model,
-	root: BasePart,
-	height: number, -- root part above the floor
-}
-
-export type Dummy = Actor & {
-	colors: { [BasePart]: Color3 }, -- original body colors
-	limbs: { BasePart }, -- torso, arms and legs
-	eyes: { BasePart }, -- glowing, hidden until hacked
-	face: { BasePart }, -- plain face, hidden once hacked
-	joints: { [string]: { motor: Motor6D, rest: CFrame } },
-	emblem: SurfaceGui,
-	outline: Highlight,
-}
-
 local folder: Folder? = nil
-local dummies: { Dummy } = {}
-
--- Chest emblem, one character per pixel
-local SKULL = {
-	"..#######..",
-	".#########.",
-	"###########",
-	"###########",
-	"#...###...#",
-	"#...###...#",
-	"#...###...#",
-	"#####.#####",
-	".###...###.",
-	"..#######..",
-	"..#.#.#.#..",
-	"..#.#.#.#..",
-}
-
-local function makeEmblem(torso: BasePart): SurfaceGui
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "Emblem"
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 60
-	gui.LightInfluence = 0
-	gui.Brightness = 1.8
-	gui.Enabled = false
-	gui.Parent = torso
-	local canvas = { parent = gui, width = 120, height = 120 }
-	local hot, green = Config.Look.Hot, Config.Look.Green
-	for row, text in SKULL do
-		-- Merge neighboring pixels into one bar
-		local from = 1
-		while from <= #text do
-			local first, last = string.find(text, "#+", from)
-			if not first or not last then
-				break
-			end
-			Draw.box(canvas, 38 + (first - 1) * 4, 34 + (row - 1) * 4, (last - first + 1) * 4, 4.2, hot)
-			from = last + 1
-		end
-	end
-	for _, side in { -1, 1 } do
-		Draw.outline(canvas, { 60 + side * 28, 52, 60 + side * 40, 52, 60 + side * 50, 40, 60 + side * 50, 20 }, 1.6, green)
-		Draw.outline(canvas, { 60 + side * 28, 66, 60 + side * 44, 66, 60 + side * 50, 74, 60 + side * 50, 98 }, 1.6, green)
-	end
-	return gui
-end
-
-local function makeDummy(index: number): Dummy
-	local model = Instance.new("Model")
-	model.Name = "Rig" .. index
-
-	local yellow = Color3.fromRGB(245, 205, 48)
-	local brown = Color3.fromRGB(170, 85, 40)
-	local gray = Color3.fromRGB(163, 162, 165)
-	local colors: { [BasePart]: Color3 } = {}
-
-	local function part(name: string, size: Vector3, color: Color3): Part
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Size = size
-		p.Color = color
-		p.Material = Enum.Material.SmoothPlastic
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.CanCollide = false
-		p.CanTouch = false
-		p.CanQuery = false
-		p.Massless = true
-		p.Parent = model
-		return p
-	end
-
-	local root = part("HumanoidRootPart", Vector3.new(2, 2, 1), gray)
-	root.Transparency = 1
-	root.Anchored = true
-	local torso = part("Torso", Vector3.new(2, 2, 1), brown)
-	local head = part("Head", Vector3.new(2, 1, 1), yellow)
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.Head
-	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
-	mesh.Parent = head
-
-	local joints: { [string]: { motor: Motor6D, rest: CFrame } } = {}
-	local function joint(name: string, a: BasePart, b: BasePart, c0: CFrame, c1: CFrame)
-		local motor = Instance.new("Motor6D")
-		motor.Name = name
-		motor.Part0 = a
-		motor.Part1 = b
-		motor.C0 = c0
-		motor.C1 = c1
-		motor.Parent = a
-		joints[name] = { motor = motor, rest = c0 }
-	end
-
-	-- Standard R6 joints, so ordinary R6 animations will play on these rigs.
-	local limb = Vector3.new(1, 2, 1)
-	local flip = CFrame.Angles(-math.pi / 2, 0, math.pi)
-	local right = CFrame.Angles(0, math.pi / 2, 0)
-	local left = CFrame.Angles(0, -math.pi / 2, 0)
-	joint("RootJoint", root, torso, flip, flip)
-	joint("Neck", torso, head, CFrame.new(0, 1, 0) * flip, CFrame.new(0, -0.5, 0) * flip)
-	joint("Right Shoulder", torso, part("Right Arm", limb, yellow), CFrame.new(1, 0.5, 0) * right, CFrame.new(-0.5, 0.5, 0) * right)
-	joint("Left Shoulder", torso, part("Left Arm", limb, yellow), CFrame.new(-1, 0.5, 0) * left, CFrame.new(0.5, 0.5, 0) * left)
-	joint("Right Hip", torso, part("Right Leg", limb, gray), CFrame.new(1, -1, 0) * right, CFrame.new(0.5, 1, 0) * right)
-	joint("Left Hip", torso, part("Left Leg", limb, gray), CFrame.new(-1, -1, 0) * left, CFrame.new(-0.5, 1, 0) * left)
-
-	local limbs: { BasePart } = {}
-	for _, item in model:GetChildren() do
-		if item:IsA("BasePart") and item ~= root then
-			colors[item] = item.Color
-			if item ~= head then
-				table.insert(limbs, item)
-			end
-		end
-	end
-
-	-- Two faces on the front of the head: a plain one, and glowing slanted eyes.
-	local function feature(name: string, size: Vector3, color: Color3, x: number, y: number, tilt: number, glowing: boolean): BasePart
-		local p = part(name, size, color)
-		if glowing then
-			p.Material = Enum.Material.Neon
-			p.Transparency = 1
-			local oval = Instance.new("SpecialMesh")
-			oval.MeshType = Enum.MeshType.Sphere
-			oval.Parent = p
-		end
-		joint(name, head, p, CFrame.new(x, y, -0.58) * CFrame.Angles(0, -x * 0.7, math.rad(tilt)), CFrame.identity)
-		return p
-	end
-	local dark = Color3.fromRGB(20, 20, 20)
-	local face = {
-		feature("FaceLeft", Vector3.new(0.09, 0.2, 0.06), dark, -0.2, 0.12, 0, false),
-		feature("FaceRight", Vector3.new(0.09, 0.2, 0.06), dark, 0.2, 0.12, 0, false),
-		feature("Mouth", Vector3.new(0.4, 0.05, 0.06), dark, 0, -0.22, 0, false),
-	}
-	local eyes = {
-		feature("EyeLeft", Vector3.new(0.4, 0.24, 0.12), Config.Look.Hot, -0.27, 0.12, 24, true),
-		feature("EyeRight", Vector3.new(0.4, 0.24, 0.12), Config.Look.Hot, 0.27, 0.12, -24, true),
-	}
-
-	local outline = Instance.new("Highlight")
-	outline.FillColor = Config.Look.Green
-	outline.FillTransparency = 1
-	outline.OutlineColor = Config.Look.Green
-	outline.DepthMode = Enum.HighlightDepthMode.Occluded
-	outline.Enabled = false
-	outline.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.Parent = model
-	Instance.new("Animator").Parent = humanoid
-
-	model.PrimaryPart = root
-	return {
-		model = model,
-		root = root,
-		height = 3,
-		colors = colors,
-		limbs = limbs,
-		eyes = eyes,
-		face = face,
-		joints = joints,
-		emblem = makeEmblem(torso),
-		outline = outline,
-	}
-end
-
-local function cloneHero(character: Model): (Actor, number)
-	local wasArchivable = character.Archivable
-	character.Archivable = true
-	local model = character:Clone()
-	character.Archivable = wasArchivable
-	model.Name = "Hero"
-
-	for _, item in model:GetDescendants() do
-		if
-			item:IsA("LuaSourceContainer")
-			or item:IsA("Tool")
-			or item:IsA("ForceField")
-			or item:IsA("Sound")
-			or item:IsA("BillboardGui")
-			or item:IsA("BodyMover")
-		then
-			item:Destroy()
-		elseif item:IsA("BasePart") then
-			item.Anchored = false
-			item.CanCollide = false
-			item.CanTouch = false
-			item.CanQuery = false
-			-- First-person players have their own body hidden; the copy must show.
-			item.LocalTransparencyModifier = 0
-		end
-	end
-
-	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
-	local head = model:FindFirstChild("Head") :: BasePart
-	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	root.Anchored = true
-	model.PrimaryPart = root
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-
-	-- Height of the root part above the floor when standing.
-	local height = root.Size.Y / 2 + humanoid.HipHeight
-	if humanoid.RigType == Enum.HumanoidRigType.R6 then
-		local leg = model:FindFirstChild("Left Leg") :: BasePart?
-		height += if leg then leg.Size.Y else 2
-	end
-	local headY = height + root.Size.Y / 2 + head.Size.Y / 2
-	return { model = model, root = root, height = height }, headY
-end
+local count = Config.Targets.Most
 
 function Stage.origin(): CFrame
 	return CFrame.new(Config.SetOrigin)
 end
 
--- Where dummy `index` stands at the start, in set space, facing the hero.
-function Stage.dummyHome(index: number): CFrame
-	local middle = (Config.Dummies.Count + 1) / 2
-	local angle = math.rad((index - middle) * Config.Dummies.SpacingDegrees)
-	local position = Vector3.new(math.sin(angle), 0, -math.cos(angle)) * Config.Dummies.Distance
+-- How many targets this scene has
+function Stage.count(): number
+	return count
+end
+
+-- When target `index` is taken over. Fewer targets share the same stretch of time.
+function Stage.hitTime(index: number): number
+	return Config.Beats.Takeover + (index - 1) * Config.TakeoverLength / count
+end
+
+-- When target `index` appears in the army
+function Stage.arrivalTime(index: number): number
+	return Config.ArmyFirst + (index - 1) * Config.ArmyLength / count
+end
+
+-- Where target `index` stands at the start, in set space, facing the hero.
+function Stage.home(index: number): CFrame
+	local angle = math.rad((index - (count + 1) / 2) * Config.Targets.SpacingDegrees)
+	local position = Vector3.new(math.sin(angle), 0, -math.cos(angle)) * Config.Targets.Distance
 	return CFrame.lookAt(position, Vector3.zero)
 end
 
 -- Moves an actor so its feet are at `feet` (set space).
-function Stage.place(actor: Actor, feet: CFrame)
+function Stage.place(actor: Actor.Actor, feet: CFrame)
 	actor.model:PivotTo(Stage.origin() * feet * CFrame.new(0, actor.height, 0))
 end
 
 -- World positions of the hero's right and left hands, for R15 and R6
-function Stage.hands(hero: Actor): (Vector3, Vector3)
+function Stage.hands(hero: Actor.Actor): (Vector3, Vector3)
 	local function palm(r15: string, r6: string): Vector3
 		local part = hero.model:FindFirstChild(r15) or hero.model:FindFirstChild(r6)
 		if part and part:IsA("BasePart") then
@@ -1128,44 +1624,48 @@ function Stage.show(instance: Instance, visible: boolean)
 	end
 end
 
--- Built once and reused on later activations.
-function Stage.prepare()
-	if not folder then
-		local created = Instance.new("Folder")
-		created.Name = "OverrideSet"
-		folder = created
-		for index = 1, Config.Dummies.Count do
-			dummies[index] = makeDummy(index)
+-- The usable characters in a list, at most Config.Targets.Most of them
+function Stage.usable(targets: { Model }): { Model }
+	local list = {}
+	for _, target in targets do
+		if #list < Config.Targets.Most and Actor.usable(target) then
+			table.insert(list, target)
 		end
 	end
+	return list
 end
 
-function Stage.dummies(): { Dummy }
-	return dummies
-end
+-- targets must come from Stage.usable and hold at least one character.
+function Stage.open(targets: { Model })
+	count = #targets
+	local set = folder or Instance.new("Folder")
+	set.Name = "OverrideSet"
+	folder = set
 
-function Stage.open()
-	local character = Players.LocalPlayer.Character :: Model
-	local hero, headY = cloneHero(character)
+	local hero = Actor.clone(Players.LocalPlayer.Character :: Model, "Hero")
+	local rigs = {}
+	for index, target in targets do
+		rigs[index] = Actor.rig(target, "Rig" .. index)
+	end
 
-	Stage.prepare()
-	local set = folder :: Folder
 	set.Parent = Workspace
-
 	Stage.place(hero, CFrame.identity)
 	hero.model.Parent = set
-	for index, dummy in dummies do
-		Stage.place(dummy, Stage.dummyHome(index))
-		dummy.model.Parent = set
+	for index, rig in rigs do
+		Stage.place(rig, Stage.home(index))
+		rig.model.Parent = set
 	end
 
 	return {
 		folder = set,
 		hero = hero,
-		headY = headY,
-		dummies = dummies,
+		headY = hero.headY,
+		rigs = rigs,
 		close = function()
 			hero.model:Destroy()
+			for _, rig in rigs do
+				rig.model:Destroy()
+			end
 			set.Parent = nil
 		end,
 	}
@@ -1192,6 +1692,9 @@ local flash: Frame
 local readout: TextLabel
 local blocks: { Frame } = {}
 local blockTick = -1
+local edges: { Frame } = {} -- green lines at the top, middle and bottom of the shrinking picture
+local spot: Frame -- white point on the middle line
+local scraps: { Frame } = {} -- green pieces left on the black
 local random = Random.new(23)
 
 local function fill(name: string, color: Color3, zIndex: number): Frame
@@ -1230,6 +1733,27 @@ function Overlay.open(): ScreenGui
 		bottomBar.Position = UDim2.fromScale(0, 1)
 		bottomBar.Parent = created
 
+		for index = 1, 12 do
+			local scrap = fill("Scrap", Config.Look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0.35, 0.8)), 3)
+			scrap.Size = UDim2.fromScale(random:NextNumber(0.02, 0.15), random:NextNumber(0.004, 0.028))
+			-- Half above the picture, half below
+			local y = if index % 2 == 0 then random:NextNumber(0.03, 0.3) else random:NextNumber(0.7, 0.95)
+			scrap.Position = UDim2.fromScale(random:NextNumber(0.05, 0.85), y)
+			scrap.Parent = created
+			scraps[index] = scrap
+		end
+		for index = 1, 3 do
+			local edge = fill("Edge", if index == 2 then Config.Look.Hot else Config.Look.Green, 4)
+			edge.AnchorPoint = Vector2.new(0.5, 0.5)
+			edge.Parent = created
+			edges[index] = edge
+		end
+		spot = fill("Spot", Color3.new(1, 1, 1), 5)
+		spot.AnchorPoint = Vector2.new(0.5, 0.5)
+		spot.Size = UDim2.fromScale(0.012, 0.03)
+		spot.Position = UDim2.fromScale(0.5, 0.5)
+		spot.Parent = created
+
 		readout = Instance.new("TextLabel")
 		readout.Name = "Readout"
 		readout.Position = UDim2.fromOffset(16, 64)
@@ -1239,7 +1763,7 @@ function Overlay.open(): ScreenGui
 		readout.TextColor3 = Color3.fromRGB(0, 255, 110)
 		readout.Font = Enum.Font.Code
 		readout.TextSize = 18
-		readout.ZIndex = 3
+		readout.ZIndex = 6
 		readout.Parent = created
 		gui = created
 	end
@@ -1272,16 +1796,38 @@ local function updateBlocks(t: number)
 	end
 end
 
+-- Like an old TV: the picture is squeezed to a band, then a line, then a point.
+local function updateShutoff(t: number)
+	local start, finish = Config.Beats.Shutoff, Config.Duration
+	local band = Ease.outCubic(Ease.span(t, start, start + 0.07)) * 0.72
+	local closed = band + (1 - band) * Ease.span(t, start + 0.13, start + 0.19)
+	topBar.Size = UDim2.fromScale(1, closed / 2)
+	bottomBar.Size = UDim2.fromScale(1, closed / 2)
+
+	local active = t >= start
+	local width = 1 - Ease.inQuad(Ease.span(t, start + 0.2, finish - 0.04))
+	local half = (1 - closed) / 2
+	for index, edge in edges do
+		edge.Visible = active and width > 0
+		if edge.Visible then
+			local side = index - 2
+			edge.Position = UDim2.fromScale(0.5, 0.5 + side * half)
+			edge.Size = UDim2.fromScale(width, if side == 0 then 0.006 else 0.0035)
+		end
+	end
+	spot.Visible = active and width > 0
+	for index, scrap in scraps do
+		scrap.Visible = active and t < start + 0.12 + index * 0.007
+	end
+end
+
 function Overlay.update(t: number, shotName: string)
 	-- Hard cut to black, then a quick reveal.
 	black.BackgroundTransparency = Ease.span(t, 0.1, 0.3)
 
 	updateBlocks(t)
 
-	-- TV shutoff: black closes in from top and bottom. Pass 5 adds the green line and glitches.
-	local closed = Ease.outCubic(Ease.span(t, Config.Beats.Shutoff, Config.Duration - 0.05))
-	topBar.Size = UDim2.fromScale(1, closed / 2)
-	bottomBar.Size = UDim2.fromScale(1, closed / 2)
+	updateShutoff(t)
 
 	local strength = 0
 	for _, item in Config.Flashes do
@@ -1319,6 +1865,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(script.Parent.Config)
+local FrameRate = require(script.Parent.FrameRate)
 local Overlay = require(script.Parent.Overlay)
 local Shots = require(script.Parent.Shots)
 local Snapshot = require(script.Parent.Snapshot)
@@ -1336,6 +1883,7 @@ local tracks: { any } = {
 	require(script.Parent.Tracks.Skull),
 	require(script.Parent.Tracks.Explosion),
 	require(script.Parent.Tracks.Hero),
+	require(script.Parent.Tracks.Sound),
 	require(script.Parent.Tracks.Tendrils), -- after Hero, because it follows the hand
 }
 
@@ -1432,7 +1980,6 @@ end
 
 -- Builds the set ahead of time, so pressing V does not cause a hitch.
 function Director.prepare()
-	Stage.prepare()
 	for _, track in tracks do
 		if track.prepare then
 			track.prepare(lowQuality())
@@ -1450,9 +1997,11 @@ function Director.stop(reason: string)
 	end
 end
 
--- Returns false if there is no living character. onEnded always fires exactly once
+-- targets: 1 to 5 characters, R6 or R15. They are copied, never changed.
+-- Unusable entries are skipped.
+-- Returns false if you have no living character or no target is usable. onEnded always fires exactly once
 -- after a true return, and only when everything has been restored.
-function Director.play(onEnded: (reason: string) -> ()): boolean
+function Director.play(targets: { Model }, onEnded: (reason: string) -> ()): boolean
 	if stopCurrent then
 		return false
 	end
@@ -1466,6 +2015,11 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 		or not character:FindFirstChild("HumanoidRootPart")
 		or not character:FindFirstChild("Head")
 	then
+		return false
+	end
+
+	local usable = Stage.usable(targets)
+	if #usable == 0 then
 		return false
 	end
 
@@ -1536,7 +2090,7 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 		snapshot:set(UserInputService, "MouseIconEnabled", false)
 
 		-- Set and actors
-		local ctx: any = Stage.open()
+		local ctx: any = Stage.open(usable)
 		table.insert(undo, ctx.close)
 		ctx.heroWalk = HERO_WALK
 		ctx.low = lowQuality()
@@ -1544,17 +2098,20 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 			table.insert(undo, track.close)
 			track.open(ctx)
 		end
-		local shots = Shots.build(ctx.headY, HERO_WALK)
+		local shots = Shots.build(ctx.headY, HERO_WALK, #usable)
 		local origin = Stage.origin()
 
 		-- The master clock
+		local speed = FrameRate.new()
 		local startedAt = os.clock()
 		local function step()
 			local t = Config.Debug.StartAt + (os.clock() - startedAt) * Config.Debug.TimeScale
 			if t >= Config.Duration then
+				speed:report(ctx.low)
 				finish("completed")
 				return
 			end
+			speed:frame(os.clock(), t)
 			local ok, message = xpcall(function()
 				snapshot:hold()
 				local shot = Shots.find(shots, t)
@@ -1727,11 +2284,11 @@ local function build(low: boolean): Built
 	light(heroLights, Vector3.new(-3, 4, 5), look.RimLight, look.RimBrightness, 16)
 	heroLights.Parent = folder
 
-	-- One light over the dummies.
+	-- One light over the targets.
 	local rigLight = Make.part("RigLight", Vector3.one, black)
 	rigLight.Transparency = 1
 	rigLight.CFrame = origin * CFrame.new(0, 9, -13)
-	light(rigLight, Vector3.zero, look.DummyLight, look.DummyBrightness, 36)
+	light(rigLight, Vector3.zero, look.TargetLight, look.TargetBrightness, 36)
 	rigLight.Parent = folder
 
 	local bloom = Instance.new("BloomEffect")
@@ -2010,7 +2567,7 @@ local function buildMain(parent: Instance)
 	local c = main.canvas
 	local w = c.width
 	Draw.text(c, 60, 98, "~ NEURAL LINK  /  REMOTE", 52, green)
-	linkedLine = Draw.text(c, 60, 168, "OK   05/05   LINKED", 52, hot)
+	linkedLine = Draw.text(c, 60, 168, "", 52, hot)
 	Draw.line(c, 10, 240, w - 10, 240, 2, dim)
 	prompt = Draw.text(c, 60, 256, ">", 96, hot)
 	cursor = Draw.box(c, 0, 268, 40, 84, hot)
@@ -2040,7 +2597,7 @@ end
 
 local function buildSides(parent: Instance)
 	list = makePanel(parent, "RigList", 3.6, 2, "02 // RIGS")
-	for index = 1, Config.Dummies.Count do
+	for index = 1, Config.Targets.Most do
 		boundRows[index] = Draw.text(list.canvas, 50, 90 + (index - 1) * 52, string.format("RIG_%02d  //  BOUND", index), 42, green)
 	end
 	channels = makePanel(parent, "Channels", 2.4, 2, "03 // CHANNELS")
@@ -2094,6 +2651,7 @@ end
 
 function Terminals.open(ctx: any)
 	Terminals.prepare(ctx.low)
+	linkedLine.Text = string.format("OK   %02d/%02d   LINKED", #ctx.rigs, #ctx.rigs)
 	local origin = Stage.origin()
 	local s = ctx.headY / 4.5
 	local function at(x: number, y: number, z: number, yaw: number): CFrame
@@ -2162,7 +2720,7 @@ function Terminals.update(_ctx: any, t: number)
 	setText(readout, string.format("%05.2f", (t * 31.7) % 100))
 
 	for index, row in boundRows do
-		row.Visible = t >= typing.BoundAt + (index - 1) * typing.BoundStep
+		row.Visible = index <= Stage.count() and t >= typing.BoundAt + (index - 1) * typing.BoundStep
 	end
 	local beat = math.floor(t * 10)
 	for index, bar in bars do
@@ -2193,8 +2751,8 @@ return Terminals
 ]==])
 made.Traces = make("ModuleScript", "Traces", tracks, [==[
 --!strict
--- TRACES: five white-hot lines that run along circuit paths, one to each dummy,
--- each arriving exactly as that dummy is taken over. Also the speed lines.
+-- TRACES: white-hot lines that run along circuit paths, one to each target,
+-- each arriving exactly as that target is taken over. Also the speed lines.
 
 local Workspace = game:GetService("Workspace")
 
@@ -2221,7 +2779,7 @@ type Path = {
 	halo: { Strip },
 	flare: any,
 	light: Part,
-	bits: { { part: BasePart, at: number, drift: Vector3 } },
+	bits: { { part: BasePart, share: number, at: number, drift: Vector3 } }, -- share: 0-1 along the path
 }
 
 local folder: Folder? = nil
@@ -2235,8 +2793,8 @@ local away: CFrame
 
 -- Straight runs joined by 45-degree diagonals, like a real circuit board.
 local function route(index: number): { Vector3 }
-	local target = Stage.dummyHome(index).Position
-	local x = (index - (Config.Dummies.Count + 1) / 2) * 0.8
+	local target = Stage.home(index).Position
+	local x = (index - (Stage.count() + 1) / 2) * 0.8
 	local dx = target.X - x
 	local side = math.sign(dx)
 	local first, second = math.abs(dx) * 0.4, math.abs(dx) * 0.6
@@ -2264,6 +2822,20 @@ local function route(index: number): { Vector3 }
 		go(0, straight * 0.3)
 	end
 	return points
+end
+
+-- Points the path at its target. Every route has the same number of pieces,
+-- so the same parts are reused for any number of targets.
+local function aim(path: Path, index: number)
+	path.points = route(index)
+	path.marks = { 0 }
+	for i = 2, #path.points do
+		path.marks[i] = path.marks[i - 1] + (path.points[i] - path.points[i - 1]).Magnitude
+	end
+	path.length = path.marks[#path.marks]
+	for _, bit in path.bits do
+		bit.at = bit.share * path.length
+	end
 end
 
 local function strips(parent: Instance, count: number, width: number, color: Color3, transparency: number): { Strip }
@@ -2322,12 +2894,8 @@ function Traces.prepare(low: boolean)
 	away = CFrame.new(Config.SetOrigin - Vector3.new(0, 40, 0))
 	local look = Config.Look
 
-	for index = 1, Config.Dummies.Count do
-		local points = route(index)
-		local marks = { 0 }
-		for i = 2, #points do
-			marks[i] = marks[i - 1] + (points[i] - points[i - 1]).Magnitude
-		end
+	for index = 1, Config.Targets.Most do
+		local pieces = #route(index) - 1
 		local lamp = Make.part("HeadLight", Vector3.new(0.1, 0.1, 0.1), look.Hot)
 		lamp.Transparency = 1
 		local glow = Instance.new("PointLight")
@@ -2347,17 +2915,18 @@ function Traces.prepare(low: boolean)
 			part.Parent = created
 			bits[i] = {
 				part = part,
-				at = random:NextNumber(0.1, 0.95) * marks[#marks],
+				share = random:NextNumber(0.1, 0.95),
+				at = 0,
 				drift = Vector3.new(random:NextNumber(-3, 3), random:NextNumber(1, 4), random:NextNumber(-2, 2)),
 			}
 		end
 		paths[index] = {
-			points = points,
-			marks = marks,
-			length = marks[#marks],
-			core = strips(created, #points - 1, 0.2, look.Green, 0),
-			tail = strips(created, #points - 1, 0.32, look.Hot, 0),
-			halo = strips(created, #points - 1, 1.3, look.Green, 0.72),
+			points = {},
+			marks = {},
+			length = 0,
+			core = strips(created, pieces, 0.2, look.Green, 0),
+			tail = strips(created, pieces, 0.32, look.Hot, 0),
+			halo = strips(created, pieces, 1.3, look.Green, 0.72),
 			flare = Flare.new(created),
 			light = lamp,
 			bits = bits,
@@ -2378,6 +2947,22 @@ end
 function Traces.open(ctx: any)
 	Traces.prepare(ctx.low);
 	(folder :: Folder).Parent = ctx.folder
+	for index = 1, Stage.count() do
+		aim(paths[index], index)
+	end
+	-- Start with everything put away, whatever the last scene left behind
+	for _, path in paths do
+		for _, set in { path.core, path.tail, path.halo } do
+			for _, strip in set do
+				strip.from, strip.to = 0, 0
+				strip.part.CFrame = away
+			end
+		end
+		for _, bit in path.bits do
+			bit.part.CFrame = away
+		end
+		path.light.CFrame = away
+	end
 end
 
 function Traces.update(ctx: any, t: number)
@@ -2388,8 +2973,9 @@ function Traces.update(ctx: any, t: number)
 	local fade = Ease.span(t, beats.Charge, beats.SkullForms)
 	local coreColor = Config.Look.Green:Lerp(Color3.new(0, 0, 0), fade)
 
-	for index, path in paths do
-		local hit = beats.Takeover + (index - 1) * Config.TakeoverStep
+	for index = 1, Stage.count() do
+		local path = paths[index]
+		local hit = Stage.hitTime(index)
 		local progress = Ease.span(t, Config.TraceLaunch, hit)
 		local head = path.length * progress ^ RUN
 		local shown = progress > 0 and fade < 1
@@ -2451,22 +3037,27 @@ return Traces
 ]==])
 made.Rigs = make("ModuleScript", "Rigs", tracks, [==[
 --!strict
--- The five dummies: where they are, how they move, and the takeover effect.
+-- The targets: where they are, how they move, and the takeover effect.
 
+local Actor = require(script.Parent.Parent.Actor)
 local Config = require(script.Parent.Parent.Config)
 local Draw = require(script.Parent.Parent.Draw)
 local Ease = require(script.Parent.Parent.Ease)
 local Flare = require(script.Parent.Parent.Flare)
 local Glitch = require(script.Parent.Parent.Glitch)
 local Make = require(script.Parent.Parent.Make)
+local Pose = require(script.Parent.Parent.Pose)
 local Stage = require(script.Parent.Parent.Stage)
 
 local Rigs = {}
 
 local beats = Config.Beats
-local ARMY_SPACING = 4
+-- Where the army stands, in studs from the middle, for each number of targets.
+-- Small armies skip the middle, because you would hide whoever stands there.
+local ARMY_PLACES = { { -4 }, { -4, 8 }, { -8, -4, 8 }, { -8, -4, 4, 8 }, { -8, -4, 0, 4, 8 } }
 local ARMY_Z = 2
-local SCAN_START, SCAN_END = 0, 0.15 -- seconds after a dummy is hit
+local SCAN_START, SCAN_END = 0, 0.15 -- seconds after a target is hit
+local MOST_LIMBS = 15 -- an R15 body, not counting the head
 
 type Effect = {
 	bracket: BillboardGui,
@@ -2474,7 +3065,7 @@ type Effect = {
 	bar: Part,
 	flare: any,
 	glitch: any,
-	shells: { { part: Part, body: BasePart } },
+	shells: { Part }, -- one glowing cover per limb
 	stage: number?, -- 0 normal, 1 head converted, 2 fully converted
 }
 
@@ -2520,12 +3111,12 @@ function Rigs.prepare(low: boolean)
 	local created = Instance.new("Folder")
 	created.Name = "RigEffects"
 	folder = created
-	for index, dummy in Stage.dummies() do
+	for index = 1, Config.Targets.Most do
 		local part, gui = makeBracket(created)
 		local bar = Make.part("ScanBar", Vector3.new(4.2, 0.1, 1.7), Config.Look.Hot, Enum.Material.Neon)
 		local shells = {}
-		for i, body in dummy.limbs do
-			shells[i] = { part = Make.part("Shell", body.Size, Config.Look.Green, Enum.Material.Neon), body = body }
+		for i = 1, MOST_LIMBS do
+			shells[i] = Make.part("Shell", Vector3.one, Config.Look.Green, Enum.Material.Neon)
 		end
 		effects[index] = {
 			bracket = gui,
@@ -2541,17 +3132,20 @@ end
 function Rigs.open(ctx: any)
 	Rigs.prepare(ctx.low);
 	(folder :: Folder).Parent = ctx.folder
+	for _, effect in effects do
+		effect.stage = 0
+	end
 end
 
--- Where a dummy stands (set space), or nil while it is out of the scene.
+-- Where a target stands (set space), or nil while it is out of the scene.
 function Rigs.position(index: number, t: number): CFrame?
-	local home = Stage.dummyHome(index)
+	local home = Stage.home(index)
 	if t >= beats.Army then
 		-- They fill in from the right of the picture to the left.
-		if t < Config.ArmyFirst + (index - 1) * Config.ArmyStep then
+		if t < Stage.arrivalTime(index) then
 			return nil
 		end
-		return CFrame.new((index - (Config.Dummies.Count + 1) / 2) * ARMY_SPACING, 0, ARMY_Z)
+		return CFrame.new(ARMY_PLACES[Stage.count()][index], 0, ARMY_Z)
 	elseif t >= beats.SkullForms then
 		return nil
 	elseif t < beats.Pull then
@@ -2562,7 +3156,7 @@ function Rigs.position(index: number, t: number): CFrame?
 	-- Rush upward first, then spiral in to the point where the skull will form.
 	local collapse = Ease.span(t, beats.Collapse, beats.SkullForms)
 	local gather = collapse ^ 3
-	local angle = gather * math.pi * 1.5 + index * math.pi * 2 / Config.Dummies.Count
+	local angle = gather * math.pi * 1.5 + index * math.pi * 2 / Stage.count()
 	local swirl = Vector3.new(math.cos(angle), math.sin(angle), 0) * math.sin(gather * math.pi) * 4
 	local target = Config.Skull.Center - Vector3.new(0, 3, 0)
 	local across = Ease.mix(lifted, target, gather)
@@ -2570,58 +3164,40 @@ function Rigs.position(index: number, t: number): CFrame?
 	return CFrame.new(Vector3.new(across.X, height, across.Z) + swirl) * home.Rotation * CFrame.Angles(0, 0, gather * 6)
 end
 
--- Angles in degrees: arms and legs out to the side, head tipped forward.
-local function pose(dummy: any, arms: number, legs: number, head: number)
-	local joints = dummy.joints
-	local function turn(name: string, offset: CFrame)
-		local joint = joints[name]
-		local wanted = joint.rest * offset
-		if joint.motor.C0 ~= wanted then
-			joint.motor.C0 = wanted
-		end
-	end
-	turn("Right Shoulder", CFrame.Angles(math.rad(-arms), 0, 0))
-	turn("Left Shoulder", CFrame.Angles(math.rad(-arms), 0, 0))
-	turn("Right Hip", CFrame.Angles(math.rad(-legs), 0, 0))
-	turn("Left Hip", CFrame.Angles(math.rad(-legs), 0, 0))
-	turn("Neck", CFrame.Angles(math.rad(head), 0, 0))
-end
-
-local function setStage(dummy: any, effect: Effect, stage: number)
-	if effect.stage == stage then
+local function setStage(rig: Actor.Rig, effect: Effect, stage: number)
+	local before = effect.stage or 0
+	if stage <= before then
 		return
 	end
 	effect.stage = stage
-	local hacked = stage >= 1
-	for part, color in dummy.colors do
-		local converted = stage == 2 or (hacked and part.Name == "Head")
-		part.Color = if converted then Config.Look.HackedBody else color
+	if before < 1 then
+		Actor.blacken(rig.headSkin)
+		for _, eye in rig.eyes do
+			eye.Transparency = 0
+		end
 	end
-	for _, part in dummy.eyes do
-		part.Transparency = if hacked then 0 else 1
+	if stage == 2 then
+		Actor.blacken(rig.bodySkin)
+		rig.emblem.Enabled = true
 	end
-	for _, part in dummy.face do
-		part.Transparency = if hacked then 1 else 0
-	end
-	dummy.emblem.Enabled = stage == 2
 end
 
-local function updateRig(dummy: any, effect: Effect, index: number, t: number)
+local function updateRig(rig: Actor.Rig, effect: Effect, index: number, t: number)
 	local origin = Stage.origin()
 	local feet = Rigs.position(index, t)
 	-- In COLLAPSE the body gives way to flying slices.
 	local tearing = t >= beats.Collapse and t < beats.SkullForms
-	Stage.show(dummy.model, feet ~= nil and not (tearing and t >= beats.Collapse + 0.35))
+	Stage.show(rig.model, feet ~= nil and not (tearing and t >= beats.Collapse + 0.35))
 	if not feet then
 		effect.glitch:hide()
 		effect.flare:hide()
 		effect.bracket.Enabled = false
-		dummy.outline.Enabled = false
+		rig.outline.Enabled = false
 		return
 	end
 
-	local age = t - (beats.Takeover + (index - 1) * Config.TakeoverStep)
-	local arrival = if t >= beats.Army then t - (Config.ArmyFirst + (index - 1) * Config.ArmyStep) else math.huge
+	local age = t - Stage.hitTime(index)
+	local arrival = if t >= beats.Army then t - Stage.arrivalTime(index) else math.huge
 	-- 1 at the moment of a hit or arrival, falling to 0.
 	local shock = if age >= 0 then math.max(1 - age / 0.42, 0) else 0
 	shock = math.max(shock, 1 - arrival / 0.4, 0)
@@ -2629,20 +3205,33 @@ local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	-- Jerk: arms thrown out, head back, body shoved sideways
 	local floating = Ease.span(t, beats.Pull, beats.Pull + 0.4) * (if t < beats.Army then 1 else 0)
 	local kick = math.sin(math.min(shock, 1) * math.pi * 0.5)
-	local relaxed = if age > 0.4 then 9 else 0
-	pose(dummy, relaxed + kick * 62 + floating * 45, kick * 8 + floating * 14, -kick * 24 + floating * 18)
+	local relaxed = if age > 0.4 then 14 else 0
+	local out = relaxed + kick * 62 + floating * 45
+	local sway = if t >= beats.Army then math.sin(t * 1.8 + index) * 2 else math.sin(t * 7 + index * 2) * 9 * floating
+	Pose.apply(rig.joints, {
+		rightArm = sway,
+		leftArm = -sway,
+		rightOut = out,
+		leftOut = out,
+		rightElbow = 6 + kick * 40,
+		leftElbow = 6 + kick * 25,
+		rightKnee = -floating * 24,
+		legsOut = 3 + kick * 8 + floating * 14,
+		nod = kick * 24 - floating * 18,
+	})
 	local shove = CFrame.identity
 	if shock > 0 then
 		local jolt = math.noise(t * 17, index * 3.1) * shock
 		shove = CFrame.new(jolt * 0.9, 0, 0) * CFrame.Angles(kick * -0.12, 0, jolt * 0.25)
 	end
-	Stage.place(dummy, feet * shove)
+	Stage.place(rig, feet * shove)
 
 	-- Scan bar sweeps from head to feet; everything above it has been converted.
 	local scan = Ease.span(age, SCAN_START, SCAN_END)
 	local scanning = scan > 0 and scan < 1
-	local middle = origin * feet * CFrame.new(0, 2.6, 0)
-	local barY = 5.3 - scan * 5.4
+	local tall = rig.scale
+	local middle = origin * feet * CFrame.new(0, 2.6 * tall, 0)
+	local barY = (5.3 - scan * 5.4) * tall
 	Stage.show(effect.bar, scanning)
 	if scanning then
 		effect.bar.CFrame = origin * feet * CFrame.new(0, barY, 0)
@@ -2650,29 +3239,33 @@ local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	else
 		effect.flare:hide()
 	end
-	setStage(dummy, effect, if scan >= 1 then 2 elseif scan > 0.18 then 1 else 0)
+	setStage(rig, effect, if scan >= 1 then 2 elseif scan > 0.18 then 1 else 0)
 	local shellColor = Config.Look.Green:Lerp(Config.Look.HackedBody, Ease.span(scan, 0.35, 1) * 0.85)
-	for _, shell in effect.shells do
-		local body = shell.body
+	for limb, shell in effect.shells do
+		local body = if scanning then rig.limbs[limb] else nil
+		if not body then
+			Stage.show(shell, false)
+			continue
+		end
 		local size = body.Size
 		local top = body.Position.Y - origin.Position.Y + size.Y / 2 - feet.Position.Y
 		local covered = math.clamp((top - barY) / size.Y, 0, 1)
-		local shown = scanning and covered > 0.02
-		Stage.show(shell.part, shown)
+		local shown = covered > 0.02
+		Stage.show(shell, shown)
 		if shown then
-			shell.part.Size = Vector3.new(size.X + 0.05, size.Y * covered, size.Z + 0.05)
-			shell.part.CFrame = body.CFrame * CFrame.new(0, size.Y * (1 - covered) / 2, 0)
-			shell.part.Color = shellColor
+			shell.Size = Vector3.new(size.X + 0.05, size.Y * covered, size.Z + 0.05)
+			shell.CFrame = body.CFrame * CFrame.new(0, size.Y * (1 - covered) / 2, 0)
+			shell.Color = shellColor
 		end
 	end
 
 	-- Green outline once converted, with a solid flash of green on arrival in the army
-	dummy.outline.Enabled = scan >= 1
-	dummy.outline.FillTransparency = if arrival < 0.45 then 0.15 + 0.85 * arrival / 0.45 else 1
+	rig.outline.Enabled = scan >= 1
+	rig.outline.FillTransparency = if arrival < 0.45 then 0.15 + 0.85 * arrival / 0.45 else 1
 
-	effect.glitch:draw(middle, Vector3.new(6, 5.6, 2.4), if tearing then 1 else math.min(shock * 1.3, 1), t + index * 0.013)
+	effect.glitch:draw(middle, Vector3.new(6, 5.6 * tall, 2.4), if tearing then 1 else math.min(shock * 1.3, 1), t + index * 0.013)
 
-	-- Targeting bracket snaps down onto the dummy, holds, and vanishes
+	-- Targeting bracket snaps down onto the target, holds, and vanishes
 	local since = math.min(age, arrival)
 	if t >= beats.Army then
 		since = arrival
@@ -2682,26 +3275,25 @@ local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	if framed then
 		local zoom = 1 + 0.8 * (1 - Ease.outCubic(Ease.span(since, -0.12, 0.06)))
 		effect.bracketPart.CFrame = middle
-		effect.bracket.Size = UDim2.fromScale(5.4 * zoom, 6.7 * zoom)
+		effect.bracket.Size = UDim2.fromScale(5.4 * zoom * tall, 6.7 * zoom * tall)
 	end
 end
 
 function Rigs.update(ctx: any, t: number)
-	for index, dummy in ctx.dummies do
-		updateRig(dummy, effects[index], index, t)
+	for index, rig in ctx.rigs do
+		updateRig(rig, effects[index], index, t)
 	end
 end
 
 function Rigs.close()
-	for index, effect in effects do
+	for _, effect in effects do
 		effect.glitch:hide()
 		effect.flare:hide()
 		effect.bracket.Enabled = false
 		effect.bar.Parent = nil
 		for _, shell in effect.shells do
-			shell.part.Parent = nil
+			shell.Parent = nil
 		end
-		setStage(Stage.dummies()[index], effect, 0)
 	end
 end
 
@@ -2709,7 +3301,7 @@ return Rigs
 ]==])
 made.Collapse = make("ModuleScript", "Collapse", tracks, [==[
 --!strict
--- COLLAPSE and SKULL FORMS: long crossing light streaks burst from the dummies,
+-- COLLAPSE and SKULL FORMS: long crossing light streaks burst from the targets,
 -- spiral to one point, then weave across the edge where the skull is being built.
 
 local Workspace = game:GetService("Workspace")
@@ -2724,7 +3316,7 @@ local Stage = require(script.Parent.Parent.Stage)
 local Collapse = {}
 
 local beats = Config.Beats
-type Streak = { rig: number, spread: Vector3, weave: Vector3, tilt: number, spin: number, born: number }
+type Streak = { spread: Vector3, weave: Vector3, tilt: number, spin: number, born: number }
 
 local folder: Folder? = nil
 local parts: { BasePart } = {}
@@ -2744,13 +3336,12 @@ function Collapse.prepare(low: boolean)
 	away = CFrame.new(Config.SetOrigin - Vector3.new(0, 40, 0))
 	local look = Config.Look
 	for index = 1, if low then 35 else 95 do
-		local color = if index % 3 == 0 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.5))
+		local color = if random:NextNumber() < 0.33 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.5))
 		local part = Make.part("Streak", Vector3.new(random:NextNumber(4, 15), random:NextNumber(0.05, 0.12), 0.05), color, Enum.Material.Neon)
 		part.CFrame = away
 		part.Parent = created
 		parts[index] = part
 		streaks[index] = {
-			rig = (index - 1) % Config.Dummies.Count + 1,
 			spread = Vector3.new(random:NextNumber(-3.5, 3.5), random:NextNumber(-3, 3.5), random:NextNumber(-2, 2)),
 			weave = Vector3.new(random:NextNumber(-9, 9), random:NextNumber(-3.5, 2), random:NextNumber(0, 3)),
 			tilt = math.rad(random:NextNumber(-26, 26)),
@@ -2795,7 +3386,7 @@ function Collapse.update(_ctx: any, t: number)
 			frames[index] = away
 			continue
 		end
-		local feet = Rigs.position(streak.rig, math.min(t, beats.SkullForms - 0.001))
+		local feet = Rigs.position((index - 1) % Stage.count() + 1, math.min(t, beats.SkullForms - 0.001))
 		local position = edge
 		if feet then
 			position = feet.Position + Vector3.new(0, 2.6, 0) + streak.spread * (1.25 - gather * 0.7)
@@ -2815,7 +3406,7 @@ function Collapse.update(_ctx: any, t: number)
 		local around = Vector3.new(math.cos(angle) * 8, math.sin(angle * 1.7) * 2 - 1, 1.5)
 		local position = edge + around
 		if blend < 1 then
-			local feet = Rigs.position((index - 1) % Config.Dummies.Count + 1, math.min(t, beats.SkullForms - 0.001))
+			local feet = Rigs.position((index - 1) % Stage.count() + 1, math.min(t, beats.SkullForms - 0.001))
 			if feet then
 				position = Ease.mix(feet.Position + Vector3.new(math.sin(angle), 3, 1), position, blend)
 			end
@@ -3379,29 +3970,279 @@ return Explosion
 ]==])
 made.Hero = make("ModuleScript", "Hero", tracks, [==[
 --!strict
--- Your avatar's copy. For now it only walks; pass 5 adds the animations.
+-- Your avatar's copy: typing, crouching, throwing, snapping, walking and posing.
 
 local Config = require(script.Parent.Parent.Config)
 local Ease = require(script.Parent.Parent.Ease)
+local Flare = require(script.Parent.Parent.Flare)
+local Pose = require(script.Parent.Parent.Pose)
 local Stage = require(script.Parent.Parent.Stage)
+local Strokes = require(script.Parent.Parent.Strokes)
 
 local Hero = {}
 
-function Hero.open(_ctx: any) end
+local beats = Config.Beats
+local STEPS_PER_SECOND = 2.1
 
-function Hero.update(ctx: any, t: number)
-	local walk = ctx.heroWalk * Ease.span(t, Config.Beats.Army, Config.Beats.Pose)
-	Stage.place(ctx.hero, CFrame.new(0, 0, walk))
+local STAND: Pose.Angles = { rightArm = 4, rightOut = 16, rightElbow = 16, leftArm = 4, leftOut = 16, leftElbow = 16, legsOut = 5 }
+local TYPE: Pose.Angles = { rightArm = 27, rightOut = 2, rightElbow = 62, leftArm = 27, leftOut = 2, leftElbow = 62, nod = -12, lean = 4, legsOut = 5 }
+local ENTER_UP: Pose.Angles = { rightArm = 44, rightOut = 8, rightElbow = 66, leftArm = 27, leftOut = 2, leftElbow = 62, nod = -8, lean = 2, legsOut = 5 }
+local ENTER_DOWN: Pose.Angles = { rightArm = 25, rightOut = 8, rightElbow = 56, leftArm = 27, leftOut = 2, leftElbow = 62, nod = -14, lean = 7, legsOut = 5 }
+local CROUCH: Pose.Angles = { rightArm = 18, rightOut = 32, rightElbow = 55, leftArm = 18, leftOut = 32, leftElbow = 55, leftLeg = 78, leftKnee = -88, rightLeg = -12, rightKnee = -75, legsOut = 8, lean = 26, nod = 10 }
+local GATHER: Pose.Angles = { rightArm = -22, rightOut = 26, rightElbow = 70, leftArm = 24, leftOut = 30, leftElbow = 62, leftLeg = 84, leftKnee = -96, rightLeg = -14, rightKnee = -80, legsOut = 8, lean = 32, twist = -16, nod = 16 }
+local THROW: Pose.Angles = { rightArm = 98, rightOut = 10, rightElbow = 4, leftArm = -24, leftOut = 30, leftElbow = 36, leftLeg = 42, leftKnee = -46, rightLeg = -28, rightKnee = -14, lean = 14, twist = 20, nod = 8 }
+local LIFT: Pose.Angles = { rightArm = 122, rightOut = 12, rightElbow = 12, leftArm = -10, leftOut = 26, leftElbow = 40, leftLeg = 24, leftKnee = -28, rightLeg = -18, rightKnee = -8, lean = 2, twist = 14, nod = 14 }
+local RAISE: Pose.Angles = { rightArm = 138, rightOut = 26, rightElbow = 22, leftArm = 6, leftOut = 22, leftElbow = 30, legsOut = 9, nod = 12 }
+local SNAP_LOW: Pose.Angles = { rightArm = 30, rightOut = 20, rightElbow = 70, leftArm = 22, leftOut = 14, leftElbow = 66, legsOut = 5 }
+local SNAP_READY: Pose.Angles = { rightArm = 58, rightOut = 30, rightElbow = 84, leftArm = 24, leftOut = 14, leftElbow = 72, legsOut = 5, tilt = -4, nod = 3 }
+local SNAP: Pose.Angles = { rightArm = 50, rightOut = 32, rightElbow = 74, leftArm = 24, leftOut = 14, leftElbow = 72, legsOut = 5, tilt = -5, nod = 5 }
+local POSE_LOW: Pose.Angles = { rightArm = 34, rightOut = 34, rightElbow = 80, leftArm = 8, leftOut = 22, leftElbow = 38, legsOut = 8, nod = -4 }
+local POSE: Pose.Angles = { rightArm = 58, rightOut = 48, rightElbow = 100, leftArm = 8, leftOut = 24, leftElbow = 42, legsOut = 9, tilt = 7, nod = 3 }
+
+-- Each move blends from whatever came before into its pose between two times.
+type Move = { from: number, to: number, pose: Pose.Angles }
+local function cut(at: number, pose: Pose.Angles): Move
+	return { from = at - 0.01, to = at, pose = pose }
+end
+local enter = Config.Typing.EnterAt
+local MOVES: { Move } = {
+	{ from = enter - 0.2, to = enter - 0.08, pose = ENTER_UP },
+	{ from = enter - 0.06, to = enter, pose = ENTER_DOWN },
+	cut(beats.Traces, STAND),
+	cut(beats.Charge, CROUCH),
+	{ from = beats.Charge + 0.08, to = beats.Pull - 0.02, pose = GATHER },
+	{ from = beats.Pull, to = beats.Pull + 0.12, pose = THROW },
+	{ from = beats.Pull + 0.3, to = beats.Collapse - 0.1, pose = LIFT },
+	cut(beats.Collapse, RAISE),
+	cut(beats.Snap, SNAP_LOW),
+	{ from = beats.Snap, to = beats.Snap + 0.24, pose = SNAP_READY },
+	{ from = Config.SnapAt - 0.03, to = Config.SnapAt + 0.02, pose = SNAP },
+	cut(beats.Explosion, STAND),
+	cut(beats.Pose, POSE_LOW),
+	{ from = beats.Pose, to = beats.Pose + 0.16, pose = POSE },
+}
+
+local flare: any = nil
+local star: any = nil
+local grinning = false
+
+function Hero.prepare(_low: boolean) end
+
+function Hero.open(ctx: any)
+	-- Inside the copy, so they are cleaned up with it
+	flare = Flare.new(ctx.hero.model)
+	star = Flare.new(ctx.hero.model, true)
+	grinning = false
 end
 
-function Hero.close() end
+-- Dynamic heads can smile by themselves. Classic heads need a face picture.
+local function grin(model: Model)
+	local head = model:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local controls = head:FindFirstChildOfClass("FaceControls")
+	if controls then
+		for property, value in
+			{
+				LeftLipCornerPuller = 1,
+				RightLipCornerPuller = 1,
+				LeftCheekRaiser = 0.6,
+				RightCheekRaiser = 0.6,
+				JawDrop = 0.35,
+			} :: { [string]: number }
+		do
+			(controls :: any)[property] = value
+		end
+	end
+	local face = head:FindFirstChildOfClass("Decal")
+	if face and Config.Images.GrinFace ~= "" then
+		face.Texture = Config.Images.GrinFace
+	end
+end
+
+function Hero.update(ctx: any, t: number)
+	local pose = TYPE
+	for _, move in MOVES do
+		if t >= move.from then
+			pose = Pose.mix(pose, move.pose, Ease.inOut(Ease.span(t, move.from, move.to)))
+		end
+	end
+	local live = Pose.mix(pose, pose, 0) :: any
+
+	if t < enter - 0.2 then
+		-- Hands take turns tapping
+		for index, at in Strokes do
+			local age = t - at
+			if age > -0.05 and age < 0.06 then
+				local side = if index % 2 == 0 then "leftElbow" else "rightElbow"
+				live[side] += 9 * math.abs(age) / 0.06 - 5
+			end
+		end
+	elseif t >= beats.Army and t < beats.Pose then
+		local phase = (t - beats.Army) * STEPS_PER_SECOND * math.pi
+		local swing = math.sin(phase)
+		live.rightLeg += 26 * swing
+		live.leftLeg -= 26 * swing
+		live.rightKnee -= 34 * math.max(math.cos(phase), 0)
+		live.leftKnee -= 34 * math.max(-math.cos(phase), 0)
+		live.rightArm -= 20 * swing
+		live.leftArm += 20 * swing
+		live.twist -= 5 * swing
+	else
+		live.nod += math.sin(t * 2.2) * 1.2 -- breathing
+	end
+	Pose.apply(ctx.hero.joints, live)
+
+	local walk = ctx.heroWalk * Ease.span(t, beats.Army, beats.Pose)
+	Stage.place(ctx.hero, CFrame.new(0, 0, walk))
+
+	if t >= beats.Snap and not grinning then
+		grinning = true
+		grin(ctx.hero.model)
+	end
+
+	-- The snap: a star at the fingers and a thin line right across the picture
+	local age = t - Config.SnapAt
+	if age >= 0 and t < beats.Explosion then
+		local right = Stage.hands(ctx.hero)
+		flare:set(right, 16, 0.16 + 0.3 * math.exp(-age * 18))
+		star:set(right, 1.3 + 2.4 * math.exp(-age * 14), 1.3 + 2.4 * math.exp(-age * 14))
+	else
+		flare:hide()
+		star:hide()
+	end
+end
+
+function Hero.close()
+	if flare then
+		flare:hide()
+		star:hide()
+	end
+end
 
 return Hero
 ]==])
+made.Sound = make("ModuleScript", "Sound", tracks, [==[
+--!strict
+-- Plays Config.Sounds at the times in Config.Cues. Blank IDs are skipped.
+
+local ContentProvider = game:GetService("ContentProvider")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(script.Parent.Parent.Config)
+local Ease = require(script.Parent.Parent.Ease)
+local Strokes = require(script.Parent.Parent.Strokes)
+
+local SoundTrack = {}
+
+local LATE = 0.2 -- a cue missed by more than this is skipped, e.g. when StartAt jumps ahead
+local CLICK_VOICES = 4
+
+type Cue = { time: number, sound: Sound, volume: number }
+
+local folder: Folder? = nil
+local cues: { Cue } = {}
+local hum: Sound? = nil
+local nextCue = 1
+
+function SoundTrack.prepare(_low: boolean)
+	if folder then
+		return
+	end
+	local created = Instance.new("Folder")
+	created.Name = "OverrideSounds"
+	folder = created
+
+	local function make(name: string): Sound?
+		local id = (Config.Sounds :: any)[name]
+		if not id or id == "" then
+			return nil
+		end
+		local sound = Instance.new("Sound")
+		sound.Name = name
+		sound.SoundId = id
+		sound.Parent = created
+		return sound
+	end
+
+	hum = make("Hum")
+	if hum then
+		hum.Looped = true
+	end
+	for _, cue in Config.Cues do
+		local sound = make(cue.Sound)
+		if sound then
+			table.insert(cues, { time = cue.Time, sound = sound, volume = cue.Volume })
+		end
+	end
+	-- A few copies take turns, so fast clicks do not cut each other off.
+	local voices: { Sound } = {}
+	for index = 1, CLICK_VOICES do
+		voices[index] = make("KeyClick") :: Sound
+	end
+	if #voices > 0 then
+		for index, at in Strokes do
+			local volume = if index == #Strokes then 1 else 0.5
+			table.insert(cues, { time = at, sound = voices[index % #voices + 1], volume = volume })
+		end
+	end
+	table.sort(cues, function(a, b)
+		return a.time < b.time
+	end)
+
+	local all = created:GetChildren()
+	if #all > 0 then
+		task.spawn(function()
+			ContentProvider:PreloadAsync(all)
+		end)
+	end
+end
+
+function SoundTrack.open(ctx: any)
+	SoundTrack.prepare(ctx.low);
+	(folder :: Folder).Parent = SoundService
+	nextCue = 1
+	if hum then
+		hum.Volume = 0
+		hum:Play()
+	end
+end
+
+function SoundTrack.update(_ctx: any, t: number)
+	while cues[nextCue] and t >= cues[nextCue].time do
+		local cue = cues[nextCue]
+		nextCue += 1
+		if t - cue.time < LATE then
+			cue.sound.Volume = cue.volume
+			cue.sound.TimePosition = 0
+			cue.sound:Play()
+		end
+	end
+	if hum then
+		local off = Config.Beats.Shutoff
+		hum.Volume = Config.HumVolume * Ease.span(t, 0, 0.3) * (1 - Ease.span(t, off, off + 0.2))
+	end
+end
+
+function SoundTrack.close()
+	if hum then
+		hum:Stop()
+	end
+	for _, cue in cues do
+		cue.sound:Stop()
+	end
+	if folder then
+		folder.Parent = nil
+	end
+end
+
+return SoundTrack
+]==])
 made.Tendrils = make("ModuleScript", "Tendrils", tracks, [==[
 --!strict
--- CHARGE and PULL: glowing hands, then five crackling tendrils that arc from the
--- hero's hand to the dummies, each dummy trailing a line down to the floor.
+-- CHARGE and PULL: glowing hands, then crackling tendrils that arc from the
+-- hero's hand to the targets, each trailing a line down to the floor.
 
 local Bolt = require(script.Parent.Parent.Bolt)
 local Config = require(script.Parent.Parent.Config)
@@ -3432,7 +4273,7 @@ function Tendrils.prepare(low: boolean)
 	folder = created
 	local look = Config.Look
 	local segments = if low then 8 else 14
-	for index = 1, Config.Dummies.Count do
+	for index = 1, Config.Targets.Most do
 		tendrils[index] = {
 			core = Bolt.new(created, segments, 0.12, look.Hot, 0),
 			crackle = Bolt.new(created, segments, 0.045, look.Green, 0),
@@ -3492,9 +4333,10 @@ function Tendrils.update(ctx: any, t: number)
 
 	local hand = right - Config.SetOrigin
 	for index, tendril in tendrils do
-		local feet = Rigs.position(index, t)
+		local rig = ctx.rigs[index]
+		local feet = rig and Rigs.position(index, t)
 		if feet then
-			local chest = feet.Position + Vector3.new(0, 3.2, 0)
+			local chest = feet.Position + Vector3.new(0, 3.2 * rig.scale, 0)
 			local leave = beats.Pull + 0.03 + index * 0.02
 			local reach = Ease.outCubic(Ease.span(t, leave, leave + 0.3))
 			local shape = {
@@ -3514,7 +4356,7 @@ function Tendrils.update(ctx: any, t: number)
 			shape.seed = index + 20
 			tendril.crackle:draw(shape, t)
 
-			local home = Stage.dummyHome(index).Position
+			local home = Stage.home(index).Position
 			tendril.leash:draw({
 				from = home,
 				to = feet.Position + Vector3.new(0, 0.6, 0),
@@ -3644,6 +4486,7 @@ local UserInputService = game:GetService("UserInputService")
 local package = ReplicatedStorage:WaitForChild("Override")
 local Config = require(package:WaitForChild("Config")) :: any
 local Director = require(package:WaitForChild("Director")) :: any
+local TestTargets = require(package:WaitForChild("TestTargets")) :: any
 local activate = package:WaitForChild("Activate") :: RemoteFunction
 local finished = package:WaitForChild("Finished") :: RemoteEvent
 
@@ -3711,7 +4554,7 @@ local function tryActivate()
 	if not allowed then
 		return
 	end
-	local started = Director.play(function()
+	local started = Director.play(TestTargets.get(), function()
 		finished:FireServer()
 	end)
 	if not started then
@@ -3727,6 +4570,7 @@ end)
 pill.Activated:Connect(tryActivate) -- touch screens have no V key
 ]==])
 put(package, game:GetService("ReplicatedStorage"))
+put(make("ModuleScript", "OVERRIDE_Handoff", nil, HANDOFF), game:GetService("ServerStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 4 installed. Press Play, then V.")
+print("OVERRIDE pass 5 installed. Press Play, then V.")

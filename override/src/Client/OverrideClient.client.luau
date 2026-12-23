@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local package = ReplicatedStorage:WaitForChild("Override")
 local Config = require(package:WaitForChild("Config")) :: any
 local Director = require(package:WaitForChild("Director")) :: any
+local TestTargets = require(package:WaitForChild("TestTargets")) :: any
 local activate = package:WaitForChild("Activate") :: RemoteFunction
 local finished = package:WaitForChild("Finished") :: RemoteEvent
 
@@ -75,7 +76,7 @@ local function tryActivate()
 	if not allowed then
 		return
 	end
-	local started = Director.play(function()
+	local started = Director.play(TestTargets.get(), function()
 		finished:FireServer()
 	end)
 	if not started then

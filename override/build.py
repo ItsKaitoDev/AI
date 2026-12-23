@@ -2,10 +2,10 @@
 from pathlib import Path
 
 here = Path(__file__).parent
-modules = ["Config", "Ease", "Snapshot", "Make", "Draw", "Flare", "Glitch", "Bolt", "Shots", "Stage", "Overlay", "Director"]
+modules = ["Config", "Ease", "Snapshot", "Make", "Draw", "Flare", "Glitch", "Bolt", "Pose", "Actor", "TestTargets", "Strokes", "FrameRate", "Shots", "Stage", "Overlay", "Director"]
 items = [("ModuleScript", m, "package", f"Override/{m}.luau") for m in modules]
 items += [
-    *[("ModuleScript", t, "tracks", f"Override/Tracks/{t}.luau") for t in ("World", "CodeRain", "Terminals", "Traces", "Rigs", "Collapse", "Skull", "Explosion", "Hero", "Tendrils")],
+    *[("ModuleScript", t, "tracks", f"Override/Tracks/{t}.luau") for t in ("World", "CodeRain", "Terminals", "Traces", "Rigs", "Collapse", "Skull", "Explosion", "Hero", "Sound", "Tendrils")],
     ("Script", "OverrideServer", "nil", "Server/OverrideServer.server.luau"),
     ("LocalScript", "OverrideClient", "nil", "Client/OverrideClient.client.luau"),
 ]
@@ -32,8 +32,13 @@ for kind, name, parent, path in items:
     assert "]==]" not in source
     out.append(f'made.{name} = make("{kind}", "{name}", {parent}, [==[\n{source}]==])\n')
 out.append("""put(package, game:GetService("ReplicatedStorage"))
+put(make("ModuleScript", "OVERRIDE_Handoff", nil, HANDOFF), game:GetService("ServerStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 4 installed. Press Play, then V.")
+print("OVERRIDE pass 5 installed. Press Play, then V.")
 """)
+# The notes go into ServerStorage too, as a module that returns them as text.
+handoff = (here / "HANDOFF.md").read_text()
+assert "]=]" not in handoff and "]==]" not in handoff
+out.insert(1, f"local HANDOFF = [==[\n-- Project notes. The same text is in HANDOFF.md.\nreturn [=[\n{handoff}]=]\n]==]\n")
 (here / "install.luau").write_text("".join(out))

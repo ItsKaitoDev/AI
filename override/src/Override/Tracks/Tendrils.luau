@@ -1,6 +1,6 @@
 --!strict
--- CHARGE and PULL: glowing hands, then five crackling tendrils that arc from the
--- hero's hand to the dummies, each dummy trailing a line down to the floor.
+-- CHARGE and PULL: glowing hands, then crackling tendrils that arc from the
+-- hero's hand to the targets, each trailing a line down to the floor.
 
 local Bolt = require(script.Parent.Parent.Bolt)
 local Config = require(script.Parent.Parent.Config)
@@ -31,7 +31,7 @@ function Tendrils.prepare(low: boolean)
 	folder = created
 	local look = Config.Look
 	local segments = if low then 8 else 14
-	for index = 1, Config.Dummies.Count do
+	for index = 1, Config.Targets.Most do
 		tendrils[index] = {
 			core = Bolt.new(created, segments, 0.12, look.Hot, 0),
 			crackle = Bolt.new(created, segments, 0.045, look.Green, 0),
@@ -91,9 +91,10 @@ function Tendrils.update(ctx: any, t: number)
 
 	local hand = right - Config.SetOrigin
 	for index, tendril in tendrils do
-		local feet = Rigs.position(index, t)
+		local rig = ctx.rigs[index]
+		local feet = rig and Rigs.position(index, t)
 		if feet then
-			local chest = feet.Position + Vector3.new(0, 3.2, 0)
+			local chest = feet.Position + Vector3.new(0, 3.2 * rig.scale, 0)
 			local leave = beats.Pull + 0.03 + index * 0.02
 			local reach = Ease.outCubic(Ease.span(t, leave, leave + 0.3))
 			local shape = {
@@ -113,7 +114,7 @@ function Tendrils.update(ctx: any, t: number)
 			shape.seed = index + 20
 			tendril.crackle:draw(shape, t)
 
-			local home = Stage.dummyHome(index).Position
+			local home = Stage.home(index).Position
 			tendril.leash:draw({
 				from = home,
 				to = feet.Position + Vector3.new(0, 0.6, 0),

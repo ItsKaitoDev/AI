@@ -16,6 +16,9 @@ local flash: Frame
 local readout: TextLabel
 local blocks: { Frame } = {}
 local blockTick = -1
+local edges: { Frame } = {} -- green lines at the top, middle and bottom of the shrinking picture
+local spot: Frame -- white point on the middle line
+local scraps: { Frame } = {} -- green pieces left on the black
 local random = Random.new(23)
 
 local function fill(name: string, color: Color3, zIndex: number): Frame
@@ -54,6 +57,27 @@ function Overlay.open(): ScreenGui
 		bottomBar.Position = UDim2.fromScale(0, 1)
 		bottomBar.Parent = created
 
+		for index = 1, 12 do
+			local scrap = fill("Scrap", Config.Look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0.35, 0.8)), 3)
+			scrap.Size = UDim2.fromScale(random:NextNumber(0.02, 0.15), random:NextNumber(0.004, 0.028))
+			-- Half above the picture, half below
+			local y = if index % 2 == 0 then random:NextNumber(0.03, 0.3) else random:NextNumber(0.7, 0.95)
+			scrap.Position = UDim2.fromScale(random:NextNumber(0.05, 0.85), y)
+			scrap.Parent = created
+			scraps[index] = scrap
+		end
+		for index = 1, 3 do
+			local edge = fill("Edge", if index == 2 then Config.Look.Hot else Config.Look.Green, 4)
+			edge.AnchorPoint = Vector2.new(0.5, 0.5)
+			edge.Parent = created
+			edges[index] = edge
+		end
+		spot = fill("Spot", Color3.new(1, 1, 1), 5)
+		spot.AnchorPoint = Vector2.new(0.5, 0.5)
+		spot.Size = UDim2.fromScale(0.012, 0.03)
+		spot.Position = UDim2.fromScale(0.5, 0.5)
+		spot.Parent = created
+
 		readout = Instance.new("TextLabel")
 		readout.Name = "Readout"
 		readout.Position = UDim2.fromOffset(16, 64)
@@ -63,7 +87,7 @@ function Overlay.open(): ScreenGui
 		readout.TextColor3 = Color3.fromRGB(0, 255, 110)
 		readout.Font = Enum.Font.Code
 		readout.TextSize = 18
-		readout.ZIndex = 3
+		readout.ZIndex = 6
 		readout.Parent = created
 		gui = created
 	end
@@ -96,16 +120,38 @@ local function updateBlocks(t: number)
 	end
 end
 
+-- Like an old TV: the picture is squeezed to a band, then a line, then a point.
+local function updateShutoff(t: number)
+	local start, finish = Config.Beats.Shutoff, Config.Duration
+	local band = Ease.outCubic(Ease.span(t, start, start + 0.07)) * 0.72
+	local closed = band + (1 - band) * Ease.span(t, start + 0.13, start + 0.19)
+	topBar.Size = UDim2.fromScale(1, closed / 2)
+	bottomBar.Size = UDim2.fromScale(1, closed / 2)
+
+	local active = t >= start
+	local width = 1 - Ease.inQuad(Ease.span(t, start + 0.2, finish - 0.04))
+	local half = (1 - closed) / 2
+	for index, edge in edges do
+		edge.Visible = active and width > 0
+		if edge.Visible then
+			local side = index - 2
+			edge.Position = UDim2.fromScale(0.5, 0.5 + side * half)
+			edge.Size = UDim2.fromScale(width, if side == 0 then 0.006 else 0.0035)
+		end
+	end
+	spot.Visible = active and width > 0
+	for index, scrap in scraps do
+		scrap.Visible = active and t < start + 0.12 + index * 0.007
+	end
+end
+
 function Overlay.update(t: number, shotName: string)
 	-- Hard cut to black, then a quick reveal.
 	black.BackgroundTransparency = Ease.span(t, 0.1, 0.3)
 
 	updateBlocks(t)
 
-	-- TV shutoff: black closes in from top and bottom. Pass 5 adds the green line and glitches.
-	local closed = Ease.outCubic(Ease.span(t, Config.Beats.Shutoff, Config.Duration - 0.05))
-	topBar.Size = UDim2.fromScale(1, closed / 2)
-	bottomBar.Size = UDim2.fromScale(1, closed / 2)
+	updateShutoff(t)
 
 	local strength = 0
 	for _, item in Config.Flashes do

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(script.Parent.Config)
+local FrameRate = require(script.Parent.FrameRate)
 local Overlay = require(script.Parent.Overlay)
 local Shots = require(script.Parent.Shots)
 local Snapshot = require(script.Parent.Snapshot)
@@ -27,6 +28,7 @@ local tracks: { any } = {
 	require(script.Parent.Tracks.Skull),
 	require(script.Parent.Tracks.Explosion),
 	require(script.Parent.Tracks.Hero),
+	require(script.Parent.Tracks.Sound),
 	require(script.Parent.Tracks.Tendrils), -- after Hero, because it follows the hand
 }
 
@@ -123,7 +125,6 @@ end
 
 -- Builds the set ahead of time, so pressing V does not cause a hitch.
 function Director.prepare()
-	Stage.prepare()
 	for _, track in tracks do
 		if track.prepare then
 			track.prepare(lowQuality())
@@ -141,9 +142,11 @@ function Director.stop(reason: string)
 	end
 end
 
--- Returns false if there is no living character. onEnded always fires exactly once
+-- targets: 1 to 5 characters, R6 or R15. They are copied, never changed.
+-- Unusable entries are skipped.
+-- Returns false if you have no living character or no target is usable. onEnded always fires exactly once
 -- after a true return, and only when everything has been restored.
-function Director.play(onEnded: (reason: string) -> ()): boolean
+function Director.play(targets: { Model }, onEnded: (reason: string) -> ()): boolean
 	if stopCurrent then
 		return false
 	end
@@ -157,6 +160,11 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 		or not character:FindFirstChild("HumanoidRootPart")
 		or not character:FindFirstChild("Head")
 	then
+		return false
+	end
+
+	local usable = Stage.usable(targets)
+	if #usable == 0 then
 		return false
 	end
 
@@ -227,7 +235,7 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 		snapshot:set(UserInputService, "MouseIconEnabled", false)
 
 		-- Set and actors
-		local ctx: any = Stage.open()
+		local ctx: any = Stage.open(usable)
 		table.insert(undo, ctx.close)
 		ctx.heroWalk = HERO_WALK
 		ctx.low = lowQuality()
@@ -235,17 +243,20 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 			table.insert(undo, track.close)
 			track.open(ctx)
 		end
-		local shots = Shots.build(ctx.headY, HERO_WALK)
+		local shots = Shots.build(ctx.headY, HERO_WALK, #usable)
 		local origin = Stage.origin()
 
 		-- The master clock
+		local speed = FrameRate.new()
 		local startedAt = os.clock()
 		local function step()
 			local t = Config.Debug.StartAt + (os.clock() - startedAt) * Config.Debug.TimeScale
 			if t >= Config.Duration then
+				speed:report(ctx.low)
 				finish("completed")
 				return
 			end
+			speed:frame(os.clock(), t)
 			local ok, message = xpcall(function()
 				snapshot:hold()
 				local shot = Shots.find(shots, t)
