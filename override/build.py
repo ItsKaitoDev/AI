@@ -2,7 +2,7 @@
 from pathlib import Path
 
 here = Path(__file__).parent
-modules = ["Config", "Ease", "Snapshot", "Make", "Draw", "Flare", "Glitch", "Bolt", "Pose", "Actor", "TestTargets", "Strokes", "FrameRate", "Shots", "Stage", "Overlay", "Director"]
+modules = ["Config", "Ease", "Snapshot", "Make", "Draw", "Flare", "Glitch", "Bolt", "Pose", "Actor", "TestTargets", "Strokes", "FrameRate", "Shots", "Stage", "Overlay", "TargetScreen", "Director"]
 items = [("ModuleScript", m, "package", f"Override/{m}.luau") for m in modules]
 items += [
     *[("ModuleScript", t, "tracks", f"Override/Tracks/{t}.luau") for t in ("World", "CodeRain", "Terminals", "Traces", "Rigs", "Collapse", "Skull", "Explosion", "Hero", "Sound", "Tendrils")],
@@ -35,7 +35,7 @@ out.append("""put(package, game:GetService("ReplicatedStorage"))
 put(make("ModuleScript", "OVERRIDE_Handoff", nil, HANDOFF), game:GetService("ServerStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 6 installed. Press Play, then V.")
+print("OVERRIDE pass 6.1 installed. Press Play, then V.")
 """)
 # The notes go into ServerStorage too, as a module that returns them as text.
 handoff = (here / "HANDOFF.md").read_text()

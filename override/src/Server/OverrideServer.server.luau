@@ -16,6 +16,8 @@ local activate = Instance.new("RemoteFunction")
 activate.Name = "Activate"
 local finished = Instance.new("RemoteEvent")
 finished.Name = "Finished"
+local targeted = Instance.new("RemoteEvent") -- tells a target to show or clear the message
+targeted.Name = "Targeted"
 
 type Body = { player: Player, character: Model, humanoid: Humanoid, root: BasePart }
 
@@ -69,7 +71,7 @@ local function endScene(player: Player)
 	release(player)
 end
 
-local function hold(body: Body, disarm: boolean)
+local function hold(body: Body, asTarget: boolean)
 	local player, humanoid, root = body.player, body.humanoid, body.root
 	local wasAnchored = root.Anchored
 	root.Anchored = true
@@ -79,7 +81,8 @@ local function hold(body: Body, disarm: boolean)
 			endScene(player)
 		end),
 	}
-	if disarm then
+	if asTarget then
+		targeted:FireClient(player, true)
 		humanoid:UnequipTools()
 		table.insert(
 			connections,
@@ -96,6 +99,9 @@ local function hold(body: Body, disarm: boolean)
 	local function undo()
 		for _, connection in connections do
 			connection:Disconnect()
+		end
+		if asTarget then
+			targeted:FireClient(player, false)
 		end
 		if root.Parent then
 			root.Anchored = wasAnchored
@@ -221,3 +227,4 @@ end)
 
 activate.Parent = package
 finished.Parent = package
+targeted.Parent = package

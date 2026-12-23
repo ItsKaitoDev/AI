@@ -56,6 +56,7 @@ Paths on the left are inside `override/src`. On the right is where the installer
 | Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing alone in Studio |
 | Override/Shots.luau | ReplicatedStorage/Override/Shots | Camera keyframes and shake |
 | Override/Overlay.luau | ReplicatedStorage/Override/Overlay | Black, flashes, screen glitches, TV shutoff, test readout |
+| Override/TargetScreen.luau | ReplicatedStorage/Override/TargetScreen | The message targets see while held |
 | Override/Snapshot.luau | ReplicatedStorage/Override/Snapshot | Remembers and restores settings |
 | Override/Strokes.luau | ReplicatedStorage/Override/Strokes | Key press times for hands and clicks |
 | Override/FrameRate.luau | ReplicatedStorage/Override/FrameRate | Prints FPS after each run |
@@ -90,6 +91,7 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - It picks the nearest living players in front of you: up to 5, within 60 studs, in a 120 degree cone. See Config.Targeting.
 - Skipped: seated players, players with a ForceField (just spawned) and players already in a scene.
 - Targets are anchored and their tools are put away until the explosion (10.9), then they die.
+- While held, targets see Config.TargetMessage ("YOU ARE BEING OVERRIDDEN . . .").
 - If you die, reset, leave or the scene breaks before the explosion, the targets are let go unharmed.
 - With nobody to hit, the pill says "No target" and no cooldown is used.
 - In Studio only, with nobody to hit, the scene plays on stand-ins (Config.Debug.TestAlone, TestTargets).
@@ -141,7 +143,6 @@ No textures, meshes or animations are needed: they are all made in code.
 - Copying detailed avatars happens when V is pressed, so there may be a short hitch at the start.
 - The simulator used for testing is not in this repo. It was made in the chat session and is lost when that ends.
 - Only the player who pressed V sees the scene. To everyone else that player stands still.
-- Targets get no message about why they are frozen.
 - Teams are ignored, so teammates can be hit. Kills are not credited to anyone on a leaderboard.
 
 ## Left to do
@@ -258,6 +259,9 @@ Config.Targeting = {
 	Angle = 120, -- degrees: how wide "in front of you" is
 	KillAt = Config.Beats.Explosion, -- they are held still until this moment
 }
+
+-- Shown on the targets' screens while they are held
+Config.TargetMessage = "YOU ARE BEING OVERRIDDEN . . ."
 
 -- FINE TIMING -----------------------------------------------------------------
 Config.TraceLaunch = 2.75 -- the energy lines leave your feet
@@ -1879,6 +1883,138 @@ function Overlay.close()
 end
 
 return Overlay
+]==])
+made.TargetScreen = make("ModuleScript", "TargetScreen", package, [==[
+--!strict
+-- What a target sees while held: Config.TargetMessage typed across a dimmed screen.
+-- Everything fades or drifts slowly, so nothing flashes.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Config = require(script.Parent.Config)
+local Ease = require(script.Parent.Ease)
+
+local TargetScreen = {}
+
+local STEP_NAME = "OverrideTargetScreen"
+local FADE = 0.3
+local TYPE_TIME = 0.9
+local DOT_TIME = 0.45 -- seconds between the dots at the end of the message
+local DIM = 0.35 -- how see-through the dark layer is
+
+local gui: ScreenGui? = nil
+local shade: Frame
+local label: TextLabel
+local lines: { Frame } = {}
+local scraps: { { frame: Frame, x: number, speed: number } } = {}
+local showing = false
+local random = Random.new(41)
+
+local function box(name: string, color: Color3, parent: Instance): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.BackgroundColor3 = color
+	frame.BorderSizePixel = 0
+	frame.Parent = parent
+	return frame
+end
+
+local function build(): ScreenGui
+	local green = Config.Look.Green
+	local created = Instance.new("ScreenGui")
+	created.Name = "OverrideTargetScreen"
+	created.ResetOnSpawn = false
+	created.DisplayOrder = 1000
+	created.ScreenInsets = Enum.ScreenInsets.None
+
+	shade = box("Shade", Color3.fromRGB(0, 8, 4), created)
+	shade.Size = UDim2.fromScale(1, 1)
+	for index = 1, 16 do
+		local scrap = box("Scrap", green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0.5, 0.85)), created)
+		scrap.Size = UDim2.fromScale(random:NextNumber(0.02, 0.12), random:NextNumber(0.003, 0.014))
+		-- Above and below the message, never behind it
+		local y = if index % 2 == 0 then random:NextNumber(0.05, 0.36) else random:NextNumber(0.64, 0.95)
+		scrap.Position = UDim2.fromScale(0, y)
+		scraps[index] = { frame = scrap, x = random:NextNumber(0, 1.2), speed = random:NextNumber(-0.05, 0.05) }
+	end
+	for index, y in { 0.42, 0.58 } do
+		local line = box("Line", green, created)
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		line.Position = UDim2.fromScale(0.5, y)
+		lines[index] = line
+	end
+
+	label = Instance.new("TextLabel")
+	label.Name = "Message"
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.fromScale(0.5, 0.5)
+	label.Size = UDim2.fromScale(0.86, 0.1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Code
+	label.TextColor3 = Config.Look.Hot
+	label.TextScaled = true -- fits phones as well as big monitors
+	label.Text = Config.TargetMessage
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = 56
+	limit.Parent = label
+	label.Parent = created
+	return created
+end
+
+local function update(age: number)
+	local shown = Ease.span(age, 0, FADE)
+	shade.BackgroundTransparency = 1 - (1 - DIM) * shown
+	for _, line in lines do
+		line.Size = UDim2.new(0.8 * Ease.outCubic(shown), 0, 0, 2)
+	end
+	for _, scrap in scraps do
+		scrap.frame.BackgroundTransparency = 1 - 0.7 * shown
+		scrap.frame.Position = UDim2.fromScale((scrap.x + age * scrap.speed) % 1.2 - 0.1, scrap.frame.Position.Y.Scale)
+	end
+
+	-- Type the message, then keep adding the dots at the end one by one.
+	-- Hidden letters still take up room, so the text never shifts.
+	local text = Config.TargetMessage
+	local length = #text
+	local dots = string.match(text, "[%s%.]*$") or ""
+	local words = length - #dots
+	if age < TYPE_TIME or #dots == 0 then
+		label.MaxVisibleGraphemes = math.floor(words * Ease.span(age, 0.1, TYPE_TIME))
+	else
+		local _, count = string.gsub(dots, "%.", "")
+		local lit = math.floor((age - TYPE_TIME) / DOT_TIME) % (count + 1)
+		label.MaxVisibleGraphemes = words + math.floor(#dots * lit / math.max(count, 1) + 0.5)
+	end
+end
+
+function TargetScreen.show()
+	if showing then
+		return
+	end
+	showing = true
+	local screen = gui or build()
+	gui = screen
+	update(0)
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local startedAt = os.clock()
+	RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Last.Value, function()
+		update(os.clock() - startedAt)
+	end)
+end
+
+function TargetScreen.hide()
+	if not showing then
+		return
+	end
+	showing = false
+	RunService:UnbindFromRenderStep(STEP_NAME)
+	if gui then
+		gui.Parent = nil
+	end
+end
+
+return TargetScreen
 ]==])
 made.Director = make("ModuleScript", "Director", package, [==[
 --!strict
@@ -4423,6 +4559,8 @@ local activate = Instance.new("RemoteFunction")
 activate.Name = "Activate"
 local finished = Instance.new("RemoteEvent")
 finished.Name = "Finished"
+local targeted = Instance.new("RemoteEvent") -- tells a target to show or clear the message
+targeted.Name = "Targeted"
 
 type Body = { player: Player, character: Model, humanoid: Humanoid, root: BasePart }
 
@@ -4476,7 +4614,7 @@ local function endScene(player: Player)
 	release(player)
 end
 
-local function hold(body: Body, disarm: boolean)
+local function hold(body: Body, asTarget: boolean)
 	local player, humanoid, root = body.player, body.humanoid, body.root
 	local wasAnchored = root.Anchored
 	root.Anchored = true
@@ -4486,7 +4624,8 @@ local function hold(body: Body, disarm: boolean)
 			endScene(player)
 		end),
 	}
-	if disarm then
+	if asTarget then
+		targeted:FireClient(player, true)
 		humanoid:UnequipTools()
 		table.insert(
 			connections,
@@ -4503,6 +4642,9 @@ local function hold(body: Body, disarm: boolean)
 	local function undo()
 		for _, connection in connections do
 			connection:Disconnect()
+		end
+		if asTarget then
+			targeted:FireClient(player, false)
 		end
 		if root.Parent then
 			root.Anchored = wasAnchored
@@ -4628,10 +4770,11 @@ end)
 
 activate.Parent = package
 finished.Parent = package
+targeted.Parent = package
 ]==])
 made.OverrideClient = make("LocalScript", "OverrideClient", nil, [==[
 --!strict
--- The pill, the V key, and asking the server for permission.
+-- The pill, the V key, asking the server for permission, and the message targets see.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -4640,9 +4783,11 @@ local UserInputService = game:GetService("UserInputService")
 local package = ReplicatedStorage:WaitForChild("Override")
 local Config = require(package:WaitForChild("Config")) :: any
 local Director = require(package:WaitForChild("Director")) :: any
+local TargetScreen = require(package:WaitForChild("TargetScreen")) :: any
 local TestTargets = require(package:WaitForChild("TestTargets")) :: any
 local activate = package:WaitForChild("Activate") :: RemoteFunction
 local finished = package:WaitForChild("Finished") :: RemoteEvent
+local targeted = package:WaitForChild("Targeted") :: RemoteEvent
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "OverridePill"
@@ -4746,6 +4891,14 @@ local function tryActivate()
 	end
 end
 
+targeted.OnClientEvent:Connect(function(held: boolean)
+	if held then
+		TargetScreen.show()
+	else
+		TargetScreen.hide()
+	end
+end)
+
 UserInputService.InputBegan:Connect(function(input, handled)
 	if not handled and input.KeyCode == Config.ActivateKey then
 		tryActivate()
@@ -4757,4 +4910,4 @@ put(package, game:GetService("ReplicatedStorage"))
 put(make("ModuleScript", "OVERRIDE_Handoff", nil, HANDOFF), game:GetService("ServerStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 6 installed. Press Play, then V.")
+print("OVERRIDE pass 6.1 installed. Press Play, then V.")

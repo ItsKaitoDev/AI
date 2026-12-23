@@ -103,6 +103,9 @@ Config.Targeting = {
 	KillAt = Config.Beats.Explosion, -- they are held still until this moment
 }
 
+-- Shown on the targets' screens while they are held
+Config.TargetMessage = "YOU ARE BEING OVERRIDDEN . . ."
+
 -- FINE TIMING -----------------------------------------------------------------
 Config.TraceLaunch = 2.75 -- the energy lines leave your feet
 Config.TakeoverLength = 0.8 -- the hits are spread evenly over this long

@@ -21,6 +21,7 @@ After changing anything in `src`, run `python3 build.py` to rebuild `install.lua
 - `Pose`: bends R6 and R15 joints from the same pose
 - `TestTargets`: stand-in targets for testing
 - `Strokes`: key press times, shared by the hands and the click sounds
+- `TargetScreen`: the message targets see while held
 - `FrameRate`: prints the frame rate after each run
 - `Tracks/World`: black room, circuit floor, lights, bloom
 - `Tracks/CodeRain`: falling characters

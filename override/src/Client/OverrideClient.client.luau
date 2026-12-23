@@ -1,5 +1,5 @@
 --!strict
--- The pill, the V key, and asking the server for permission.
+-- The pill, the V key, asking the server for permission, and the message targets see.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,9 +8,11 @@ local UserInputService = game:GetService("UserInputService")
 local package = ReplicatedStorage:WaitForChild("Override")
 local Config = require(package:WaitForChild("Config")) :: any
 local Director = require(package:WaitForChild("Director")) :: any
+local TargetScreen = require(package:WaitForChild("TargetScreen")) :: any
 local TestTargets = require(package:WaitForChild("TestTargets")) :: any
 local activate = package:WaitForChild("Activate") :: RemoteFunction
 local finished = package:WaitForChild("Finished") :: RemoteEvent
+local targeted = package:WaitForChild("Targeted") :: RemoteEvent
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "OverridePill"
@@ -113,6 +115,14 @@ local function tryActivate()
 		finished:FireServer() -- died while asking: let the server unlock us
 	end
 end
+
+targeted.OnClientEvent:Connect(function(held: boolean)
+	if held then
+		TargetScreen.show()
+	else
+		TargetScreen.hide()
+	end
+end)
 
 UserInputService.InputBegan:Connect(function(input, handled)
 	if not handled and input.KeyCode == Config.ActivateKey then

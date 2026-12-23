@@ -37,6 +37,7 @@ Paths on the left are inside `override/src`. On the right is where the installer
 | Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing alone in Studio |
 | Override/Shots.luau | ReplicatedStorage/Override/Shots | Camera keyframes and shake |
 | Override/Overlay.luau | ReplicatedStorage/Override/Overlay | Black, flashes, screen glitches, TV shutoff, test readout |
+| Override/TargetScreen.luau | ReplicatedStorage/Override/TargetScreen | The message targets see while held |
 | Override/Snapshot.luau | ReplicatedStorage/Override/Snapshot | Remembers and restores settings |
 | Override/Strokes.luau | ReplicatedStorage/Override/Strokes | Key press times for hands and clicks |
 | Override/FrameRate.luau | ReplicatedStorage/Override/FrameRate | Prints FPS after each run |
@@ -71,6 +72,7 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - It picks the nearest living players in front of you: up to 5, within 60 studs, in a 120 degree cone. See Config.Targeting.
 - Skipped: seated players, players with a ForceField (just spawned) and players already in a scene.
 - Targets are anchored and their tools are put away until the explosion (10.9), then they die.
+- While held, targets see Config.TargetMessage ("YOU ARE BEING OVERRIDDEN . . .").
 - If you die, reset, leave or the scene breaks before the explosion, the targets are let go unharmed.
 - With nobody to hit, the pill says "No target" and no cooldown is used.
 - In Studio only, with nobody to hit, the scene plays on stand-ins (Config.Debug.TestAlone, TestTargets).
@@ -122,7 +124,6 @@ No textures, meshes or animations are needed: they are all made in code.
 - Copying detailed avatars happens when V is pressed, so there may be a short hitch at the start.
 - The simulator used for testing is not in this repo. It was made in the chat session and is lost when that ends.
 - Only the player who pressed V sees the scene. To everyone else that player stands still.
-- Targets get no message about why they are frozen.
 - Teams are ignored, so teammates can be hit. Kills are not credited to anyone on a leaderboard.
 
 ## Left to do
