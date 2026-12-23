@@ -82,6 +82,8 @@ Config.Dummies = {
 Config.Skull = {
 	Center = Vector3.new(0, 17, -38),
 	Height = 30,
+	EyesAt = 8.5,
+	Glitches = { 9.0, 9.65 }, -- the slices jump sideways
 }
 
 -- TIMELINE (seconds from activation) ------------------------------------------
@@ -134,6 +136,12 @@ Config.Flashes = {
 	{ Time = 2.5, Fade = 0.35, Peak = 0.9, Color = Color3.fromRGB(120, 255, 170) },
 	{ Time = 10.9, Fade = 0.45, Peak = 0.7, Color = Color3.fromRGB(225, 255, 235) },
 	{ Time = 13.7, Fade = 0.4, Peak = 0.5, Color = Color3.fromRGB(0, 255, 110) },
+}
+
+-- Blocks of picture tearing across the screen. Amount 1 shows about 24 small blocks.
+Config.ScreenGlitches = {
+	{ From = 6.6, To = 7.0, Amount = 1 },
+	{ From = 7.0, To = 7.6, Amount = 0.35 },
 }
 
 -- ASSETS YOU SUPPLY -----------------------------------------------------------
@@ -327,6 +335,7 @@ return Draw
 made.Flare = make("ModuleScript", "Flare", package, [==[
 --!strict
 -- A bright point with a wide horizontal streak, like light hitting a film lens.
+-- With star = true it is a four-pointed star instead.
 
 local Config = require(script.Parent.Config)
 local Make = require(script.Parent.Make)
@@ -334,13 +343,14 @@ local Make = require(script.Parent.Make)
 local Flare = {}
 Flare.__index = Flare
 
-local function streak(parent: Instance, height: number, width: number, color: Color3): Frame
+local function streak(parent: Instance, height: number, width: number, color: Color3, angle: number?): Frame
 	local frame = Instance.new("Frame")
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
 	frame.Size = UDim2.fromScale(width, height)
 	frame.BackgroundColor3 = color
 	frame.BorderSizePixel = 0
+	frame.Rotation = angle or 0
 	local gradient = Instance.new("UIGradient")
 	gradient.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
@@ -354,7 +364,7 @@ local function streak(parent: Instance, height: number, width: number, color: Co
 	return frame
 end
 
-function Flare.new(parent: Instance)
+function Flare.new(parent: Instance, star: boolean?)
 	local part = Make.part("Flare", Vector3.new(0.05, 0.05, 0.05), Color3.new(0, 0, 0))
 	part.Transparency = 1
 	local gui = Instance.new("BillboardGui")
@@ -362,9 +372,21 @@ function Flare.new(parent: Instance)
 	gui.Brightness = 3
 	gui.Enabled = false
 	gui.Parent = part
-	streak(gui, 0.35, 1, Config.Look.Green)
-	streak(gui, 0.12, 0.8, Config.Look.Hot)
-	streak(gui, 1, 0.16, Config.Look.Hot)
+	if star then
+		for _, angle in { 45, -45 } do
+			streak(gui, 0.13, 0.95, Config.Look.Green, angle)
+			streak(gui, 0.07, 0.75, Config.Look.Hot, angle)
+			streak(gui, 0.16, 0.3, Config.Look.Hot, angle)
+		end
+		streak(gui, 0.02, 1, Config.Look.Hot)
+	else
+		streak(gui, 0.35, 1, Config.Look.Green)
+		streak(gui, 0.12, 0.8, Config.Look.Hot)
+		local middle = streak(gui, 0.8, 0.14, Config.Look.Hot)
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(1, 0)
+		round.Parent = middle
+	end
 	part.Parent = parent
 	return setmetatable({ part = part, gui = gui }, Flare)
 end
@@ -463,6 +485,108 @@ function Glitch.hide(self: any)
 end
 
 return Glitch
+]==])
+made.Bolt = make("ModuleScript", "Bolt", package, [==[
+--!strict
+-- A jagged glowing line made of Beams: used for tendrils and lightning.
+-- Positions are in set space.
+
+local Config = require(script.Parent.Config)
+local Make = require(script.Parent.Make)
+
+local Bolt = {}
+Bolt.__index = Bolt
+
+local JUMPS_PER_SECOND = 22
+
+function Bolt.new(parent: Instance, count: number, width: number, color: Color3, transparency: number)
+	local holder = Make.part("Bolt", Vector3.new(0.05, 0.05, 0.05), Color3.new(0, 0, 0))
+	holder.Transparency = 1
+	holder.CFrame = CFrame.new(Config.SetOrigin)
+	local points: { Attachment } = {}
+	local beams: { Beam } = {}
+	for index = 1, count + 1 do
+		local point = Instance.new("Attachment")
+		point.Parent = holder
+		points[index] = point
+		if index > 1 then
+			local beam = Instance.new("Beam")
+			beam.Attachment0 = points[index - 1]
+			beam.Attachment1 = point
+			beam.Color = ColorSequence.new(color)
+			beam.Transparency = NumberSequence.new(transparency)
+			beam.Width0 = width
+			beam.Width1 = width
+			beam.Segments = 1
+			beam.FaceCamera = true
+			beam.LightEmission = 1
+			beam.LightInfluence = 0
+			beam.Brightness = 3
+			beam.Enabled = false
+			beam.Parent = holder
+			beams[index - 1] = beam
+		end
+	end
+	holder.Parent = parent
+	return setmetatable({ points = points, beams = beams, width = width, shown = false, thickness = 1 }, Bolt)
+end
+
+export type Shape = {
+	from: Vector3,
+	to: Vector3,
+	rise: number, -- how high the middle arcs up
+	reach: number, -- 0-1, how much of the arc is drawn
+	jitter: number, -- studs
+	seed: number,
+	thickness: number?, -- multiplies the width
+}
+
+function Bolt.draw(self: any, shape: Shape, t: number)
+	if shape.reach <= 0.01 then
+		self:hide()
+		return
+	end
+	if not self.shown then
+		self.shown = true
+		for _, beam in self.beams do
+			beam.Enabled = true
+		end
+	end
+	local thickness = shape.thickness or 1
+	if thickness ~= self.thickness then
+		self.thickness = thickness
+		for _, beam in self.beams do
+			beam.Width0 = self.width * thickness
+			beam.Width1 = self.width * thickness
+		end
+	end
+
+	local tick = math.floor(t * JUMPS_PER_SECOND)
+	local middle = (shape.from + shape.to) / 2 + Vector3.new(0, shape.rise * 2, 0)
+	local last = #self.points - 1
+	for index, point in self.points do
+		local along = (index - 1) / last
+		local u = along * shape.reach
+		local position = shape.from * ((1 - u) * (1 - u)) + middle * (2 * u * (1 - u)) + shape.to * (u * u)
+		-- Loose in the middle, pinned at both ends
+		local loose = math.sin(along * math.pi) * shape.jitter * 2
+		local function shake(axis: number): number
+			return math.noise(shape.seed * 5.31 + axis * 7.13, index * 0.93 + 0.37, tick * 3.71 + 0.19) * loose
+		end
+		point.Position = position + Vector3.new(shake(1), shake(2), shake(3))
+	end
+end
+
+function Bolt.hide(self: any)
+	if self.shown then
+		self.shown = false
+		for _, beam in self.beams do
+			beam.Enabled = false
+		end
+	end
+end
+
+return Bolt
 ]==])
 made.Shots = make("ModuleScript", "Shots", package, [==[
 --!strict
@@ -585,7 +709,7 @@ function Shots.build(headY: number, heroWalk: number): { Shot }
 			keys = scaled({
 				{ 6.6, 2.1, 4.7, 9.0, 0, 11, 60, 0 },
 				{ 7.2, 1.7, 4.5, 8.0, 0, 13, 60, 0 },
-				{ 7.6, -0.3, 3.4, 6.9, 0, 19, 60, 0 },
+				{ 7.6, -0.3, 4.2, 6.9, 0, 14.5, 60, 0 },
 			}),
 		},
 		{
@@ -593,9 +717,9 @@ function Shots.build(headY: number, heroWalk: number): { Shot }
 			start = beats.SkullForms,
 			flow = true,
 			keys = scaled({
-				{ 7.6, -0.3, 3.4, 6.9, 0, 19, 60, 0 },
-				{ 7.8, -1.0, 3.0, 6.4, 0, 22, 60, 0 },
-				{ 8.4, -1.3, 2.8, 6.0, 0, 22.5, 60, 0 },
+				{ 7.6, -0.3, 4.2, 6.9, 0, 14.5, 60, 0 },
+				{ 7.8, -1.0, 4.1, 6.4, 0, 15, 60, 0 },
+				{ 8.4, -1.7, 4.1, 6.2, 0, 14.5, 60, 0 },
 			}),
 		},
 		{
@@ -985,6 +1109,18 @@ function Stage.place(actor: Actor, feet: CFrame)
 	actor.model:PivotTo(Stage.origin() * feet * CFrame.new(0, actor.height, 0))
 end
 
+-- World positions of the hero's right and left hands, for R15 and R6
+function Stage.hands(hero: Actor): (Vector3, Vector3)
+	local function palm(r15: string, r6: string): Vector3
+		local part = hero.model:FindFirstChild(r15) or hero.model:FindFirstChild(r6)
+		if part and part:IsA("BasePart") then
+			return (part.CFrame * CFrame.new(0, -part.Size.Y / 2, 0)).Position
+		end
+		return hero.root.Position
+	end
+	return palm("RightHand", "Right Arm"), palm("LeftHand", "Left Arm")
+end
+
 function Stage.show(instance: Instance, visible: boolean)
 	local parent = if visible then folder else nil
 	if instance.Parent ~= parent then
@@ -1054,6 +1190,9 @@ local topBar: Frame
 local bottomBar: Frame
 local flash: Frame
 local readout: TextLabel
+local blocks: { Frame } = {}
+local blockTick = -1
+local random = Random.new(23)
 
 local function fill(name: string, color: Color3, zIndex: number): Frame
 	local frame = Instance.new("Frame")
@@ -1075,6 +1214,13 @@ function Overlay.open(): ScreenGui
 
 		flash = fill("Flash", Color3.new(1, 1, 1), 1)
 		flash.Parent = created
+		for index = 1, 24 do
+			local color = if index % 4 == 0 then Color3.new(0, 0, 0) else Config.Look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0.2, 0.75))
+			local block = fill("Block", color, 1)
+			block.Visible = false
+			block.Parent = created
+			blocks[index] = block
+		end
 		black = fill("Black", Color3.new(0, 0, 0), 2)
 		black.Parent = created
 		topBar = fill("TopBar", Color3.new(0, 0, 0), 2)
@@ -1103,9 +1249,34 @@ function Overlay.open(): ScreenGui
 	return screen
 end
 
+-- Small blocks that jump a few times a second. They cover little of the screen
+-- at once, so this never becomes a full-screen flash.
+local function updateBlocks(t: number)
+	local amount = 0
+	for _, item in Config.ScreenGlitches do
+		if t >= item.From and t < item.To then
+			amount = item.Amount
+		end
+	end
+	local tick = if amount > 0 then math.floor(t * 10) else -1
+	if tick == blockTick then
+		return
+	end
+	blockTick = tick
+	for index, block in blocks do
+		block.Visible = index <= amount * #blocks
+		if block.Visible then
+			block.Position = UDim2.fromScale(random:NextNumber(-0.05, 0.95), random:NextNumber(0, 0.97))
+			block.Size = UDim2.fromScale(random:NextNumber(0.02, 0.2), random:NextNumber(0.006, 0.035))
+		end
+	end
+end
+
 function Overlay.update(t: number, shotName: string)
 	-- Hard cut to black, then a quick reveal.
 	black.BackgroundTransparency = Ease.span(t, 0.1, 0.3)
+
+	updateBlocks(t)
 
 	-- TV shutoff: black closes in from top and bottom. Pass 5 adds the green line and glitches.
 	local closed = Ease.outCubic(Ease.span(t, Config.Beats.Shutoff, Config.Duration - 0.05))
@@ -1161,7 +1332,11 @@ local tracks: { any } = {
 	require(script.Parent.Tracks.Terminals),
 	require(script.Parent.Tracks.Traces),
 	require(script.Parent.Tracks.Rigs),
-	require(script.Parent.Tracks.Blocking),
+	require(script.Parent.Tracks.Collapse),
+	require(script.Parent.Tracks.Skull),
+	require(script.Parent.Tracks.Explosion),
+	require(script.Parent.Tracks.Hero),
+	require(script.Parent.Tracks.Tendrils), -- after Hero, because it follows the hand
 }
 
 local STEP_NAME = "OverrideScene"
@@ -2368,8 +2543,8 @@ function Rigs.open(ctx: any)
 	(folder :: Folder).Parent = ctx.folder
 end
 
--- Where a dummy stands, or nil while it is out of the scene.
-local function position(index: number, t: number): CFrame?
+-- Where a dummy stands (set space), or nil while it is out of the scene.
+function Rigs.position(index: number, t: number): CFrame?
 	local home = Stage.dummyHome(index)
 	if t >= beats.Army then
 		-- They fill in from the right of the picture to the left.
@@ -2433,8 +2608,10 @@ end
 
 local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	local origin = Stage.origin()
-	local feet = position(index, t)
-	Stage.show(dummy.model, feet ~= nil)
+	local feet = Rigs.position(index, t)
+	-- In COLLAPSE the body gives way to flying slices.
+	local tearing = t >= beats.Collapse and t < beats.SkullForms
+	Stage.show(dummy.model, feet ~= nil and not (tearing and t >= beats.Collapse + 0.35))
 	if not feet then
 		effect.glitch:hide()
 		effect.flare:hide()
@@ -2493,7 +2670,7 @@ local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	dummy.outline.Enabled = scan >= 1
 	dummy.outline.FillTransparency = if arrival < 0.45 then 0.15 + 0.85 * arrival / 0.45 else 1
 
-	effect.glitch:draw(middle, Vector3.new(6, 5.6, 2.4), math.min(shock * 1.3, 1), t + index * 0.013)
+	effect.glitch:draw(middle, Vector3.new(6, 5.6, 2.4), if tearing then 1 else math.min(shock * 1.3, 1), t + index * 0.013)
 
 	-- Targeting bracket snaps down onto the dummy, holds, and vanishes
 	local since = math.min(age, arrival)
@@ -2530,85 +2707,832 @@ end
 
 return Rigs
 ]==])
-made.Blocking = make("ModuleScript", "Blocking", tracks, [==[
+made.Collapse = make("ModuleScript", "Collapse", tracks, [==[
 --!strict
--- STAND-INS. Gray blocks that show where and when things happen.
--- Later passes replace these one at a time with the real effects.
--- Everything is worked out from the clock, so any moment can be jumped to.
+-- COLLAPSE and SKULL FORMS: long crossing light streaks burst from the dummies,
+-- spiral to one point, then weave across the edge where the skull is being built.
+
+local Workspace = game:GetService("Workspace")
 
 local Config = require(script.Parent.Parent.Config)
 local Ease = require(script.Parent.Parent.Ease)
+local Flare = require(script.Parent.Parent.Flare)
 local Make = require(script.Parent.Parent.Make)
+local Rigs = require(script.Parent.Rigs)
 local Stage = require(script.Parent.Parent.Stage)
 
-local Blocking = {}
+local Collapse = {}
 
 local beats = Config.Beats
+type Streak = { rig: number, spread: Vector3, weave: Vector3, tilt: number, spin: number, born: number }
 
-local props: { [string]: any }? = nil
+local folder: Folder? = nil
+local parts: { BasePart } = {}
+local streaks: { Streak } = {}
+local frames: { CFrame } = {}
+local glints: { any } = {}
+local away: CFrame
+local random = Random.new(53)
 
-local function block(name: string, size: Vector3, shade: number): Part
-	return Make.part(name, size, Color3.fromRGB(shade, shade, shade))
+function Collapse.prepare(low: boolean)
+	if folder then
+		return
+	end
+	local created = Instance.new("Folder")
+	created.Name = "Collapse"
+	folder = created
+	away = CFrame.new(Config.SetOrigin - Vector3.new(0, 40, 0))
+	local look = Config.Look
+	for index = 1, if low then 35 else 95 do
+		local color = if index % 3 == 0 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.5))
+		local part = Make.part("Streak", Vector3.new(random:NextNumber(4, 15), random:NextNumber(0.05, 0.12), 0.05), color, Enum.Material.Neon)
+		part.CFrame = away
+		part.Parent = created
+		parts[index] = part
+		streaks[index] = {
+			rig = (index - 1) % Config.Dummies.Count + 1,
+			spread = Vector3.new(random:NextNumber(-3.5, 3.5), random:NextNumber(-3, 3.5), random:NextNumber(-2, 2)),
+			weave = Vector3.new(random:NextNumber(-9, 9), random:NextNumber(-3.5, 2), random:NextNumber(0, 3)),
+			tilt = math.rad(random:NextNumber(-26, 26)),
+			spin = random:NextNumber(-1.2, 1.2),
+			born = beats.Collapse + random:NextNumber(0, 0.3),
+		}
+	end
+	for index = 1, 6 do
+		glints[index] = Flare.new(created, true)
+	end
 end
 
-local function build(): { [string]: any }
-	local built: { [string]: any } = {
-		skull = block("Skull", Vector3.new(22, 30, 10), 200),
-		leftEye = block("LeftEye", Vector3.new(5, 5, 1), 30),
-		rightEye = block("RightEye", Vector3.new(5, 5, 1), 30),
-		blast = block("Blast", Vector3.one, 235),
-	}
-	built.blast.Shape = Enum.PartType.Ball
-	built.blast.Transparency = 0.35
-	return built
+function Collapse.open(ctx: any)
+	Collapse.prepare(ctx.low)
 end
 
-function Blocking.open(_ctx: any)
-	props = props or build()
+local function hide()
+	for _, glint in glints do
+		glint:hide()
+	end
 end
 
-function Blocking.update(ctx: any, t: number)
-	local p = props
-	if not p then
+function Collapse.update(_ctx: any, t: number)
+	local done = beats.SkullAwakens
+	local active = t >= beats.Collapse and t < done
+	Stage.show(folder :: Folder, active)
+	if not active then
+		hide()
 		return
 	end
 	local origin = Stage.origin()
+	local gather = Ease.span(t, beats.Collapse, beats.SkullForms)
+	local forming = Ease.span(t, beats.SkullForms, done)
+	local skull = Config.Skull
+	-- The height the skull has been built down to
+	local edge = Vector3.new(0, skull.Center.Y + skull.Height * (0.5 - forming), skull.Center.Z + 9)
+	local blend = Ease.inOut(Ease.span(t, beats.SkullForms - 0.05, beats.SkullForms + 0.12))
+	local leaving = Ease.span(t, done - 0.12, done)
 
-	-- Skull: grows downward from its top, then swells just before the cut
-	local skullShown = t >= beats.SkullForms and t < beats.Explosion
-	Stage.show(p.skull, skullShown)
-	if skullShown then
-		local swell = 1 + 0.12 * Ease.inOut(Ease.span(t, beats.SkullSwell, beats.Snap))
-		local height = Config.Skull.Height * swell
-		local formed = math.max(Ease.span(t, beats.SkullForms, beats.SkullAwakens - 0.05), 0.02)
-		local top = Config.Skull.Center.Y + height / 2
-		p.skull.Size = Vector3.new(22 * swell, height * formed, 10 * swell)
-		p.skull.CFrame = origin * CFrame.new(Config.Skull.Center.X, top - height * formed / 2, Config.Skull.Center.Z)
-		for side, eye in { [-1] = p.leftEye, [1] = p.rightEye } do
-			eye.CFrame = origin * CFrame.new(Config.Skull.Center + Vector3.new(side * 5 * swell, 2, 5 * swell + 0.2))
+	for index, streak in streaks do
+		if t < streak.born then
+			frames[index] = away
+			continue
+		end
+		local feet = Rigs.position(streak.rig, math.min(t, beats.SkullForms - 0.001))
+		local position = edge
+		if feet then
+			position = feet.Position + Vector3.new(0, 2.6, 0) + streak.spread * (1.25 - gather * 0.7)
+		end
+		local angle = t * 3 * streak.spin
+		local weave = Vector3.new(streak.weave.X * math.cos(angle), streak.weave.Y, streak.weave.Z)
+		position = Ease.mix(position, edge + weave, blend)
+		if leaving > 0 then
+			position += Vector3.new(math.sign(streak.weave.X) * leaving * 45, 0, 0)
+		end
+		frames[index] = origin * CFrame.new(position) * CFrame.Angles(0, streak.spin * 0.3, streak.tilt + streak.spin * gather * 0.8)
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+	for index, glint in glints do
+		local angle = t * 4 + index * 1.05
+		local around = Vector3.new(math.cos(angle) * 8, math.sin(angle * 1.7) * 2 - 1, 1.5)
+		local position = edge + around
+		if blend < 1 then
+			local feet = Rigs.position((index - 1) % Config.Dummies.Count + 1, math.min(t, beats.SkullForms - 0.001))
+			if feet then
+				position = Ease.mix(feet.Position + Vector3.new(math.sin(angle), 3, 1), position, blend)
+			end
+		end
+		glint:set(origin * position, 3.2 * (1 - leaving), 3.2)
+	end
+end
+
+function Collapse.close()
+	hide()
+end
+
+return Collapse
+]==])
+made.Skull = make("ModuleScript", "Skull", tracks, [==[
+--!strict
+-- The giant skull. It is a stack of horizontal slices. Each slice is a ring of
+-- small flat panels covered in characters, and the brightness of every character
+-- draws the brow, eye sockets, nose, cheeks and teeth.
+
+local Workspace = game:GetService("Workspace")
+
+local Config = require(script.Parent.Parent.Config)
+local Ease = require(script.Parent.Parent.Ease)
+local Flare = require(script.Parent.Parent.Flare)
+local Make = require(script.Parent.Parent.Make)
+local Stage = require(script.Parent.Parent.Stage)
+
+local Skull = {}
+
+local beats = Config.Beats
+local HEIGHT = Config.Skull.Height
+local PIXELS = 40
+local LEAN = math.rad(13) -- tips the face down toward the camera
+local GLYPHS = string.split("0123456789ABCDEFXZ#$%*+=?", "")
+local EYE = { x = 4.6, v = 0.47 }
+
+-- Half-width of the skull (studs) from the top (0) to the chin (1)
+local OUTLINE = {
+	{ 0, 3 }, { 0.04, 6 }, { 0.1, 8.5 }, { 0.2, 10.4 }, { 0.32, 11 }, { 0.44, 10.5 },
+	{ 0.55, 10.5 }, { 0.62, 9.6 }, { 0.7, 8.3 }, { 0.8, 7.5 }, { 0.9, 6.3 }, { 1, 4.2 },
+}
+
+type Piece = { position: Vector3, rotation: CFrame, slice: number, fling: Vector3 }
+
+local folder: Folder? = nil
+local parts: { BasePart } = {}
+local pieces: { Piece } = {}
+local frames: { CFrame } = {}
+local cores: { BasePart } = {}
+local sliceCount = 0
+local slide: { number } = {}
+local shownSlice: { boolean } = {}
+local eyes: { any } = {}
+local lamp: Part
+local away: CFrame
+local lastTick = -1
+local random = Random.new(71)
+
+local function halfWidth(v: number): number
+	for index = 2, #OUTLINE do
+		local a, b = OUTLINE[index - 1], OUTLINE[index]
+		if v <= b[1] then
+			return a[2] + (b[2] - a[2]) * (v - a[1]) / (b[1] - a[1])
 		end
 	end
-	local eyesOpen = skullShown and t >= beats.SkullAwakens
-	Stage.show(p.leftEye, eyesOpen)
-	Stage.show(p.rightEye, eyesOpen)
+	return OUTLINE[#OUTLINE][2]
+end
 
-	-- Explosion
-	local exploding = t >= beats.Explosion and t < beats.Army
-	Stage.show(p.blast, exploding)
-	if exploding then
-		local size = 10 + 58 * Ease.outCubic(Ease.span(t, beats.Explosion, beats.Explosion + 0.4))
-		p.blast.Size = Vector3.one * size
-		p.blast.CFrame = origin * CFrame.new(Config.Skull.Center)
+-- How bright the surface is at x studs from the middle and v of the way down.
+local function shade(x: number, v: number): number
+	local side = math.abs(x)
+
+	-- Eye sockets, slanted down toward the nose
+	local ex = (side - EYE.x) / 3.5
+	local ey = (v - EYE.v + (side - EYE.x) * 0.012) / 0.075
+	local eye = ex * ex + ey * ey
+	if eye < 1 then
+		return 0
+	elseif eye < 1.5 then
+		return if ey < 0 then 1 else 0.75 -- heavy brow
 	end
 
-	-- Hero walks toward the camera during ARMY
-	local walk = ctx.heroWalk * Ease.span(t, beats.Army, beats.Pose)
+	-- Nose: a wedge, wider at the bottom
+	if v > 0.575 and v < 0.665 then
+		local half = 0.4 + (v - 0.575) / 0.09 * 1.7
+		if side < half then
+			return if side < 0.22 then 0.35 else 0
+		elseif side < half + 0.5 then
+			return 0.9
+		end
+	end
+
+	-- Grin: two rows of teeth that curve up at the corners
+	local g = v + side * side * 0.0013
+	if side < 7.2 and g > 0.715 and g < 0.895 then
+		if g > 0.795 and g < 0.815 then
+			return 0
+		end
+		return if side % 1.25 < 0.25 then 0.08 else 1
+	end
+
+	-- Hollow cheeks
+	local cx, cy = (side - 7.6) / 2, (v - 0.69) / 0.055
+	if cx * cx + cy * cy < 1 then
+		return 0.1
+	end
+
+	-- Plain bone: brighter toward the middle and the cheekbones, darker at the rim
+	local rim = side / halfWidth(v)
+	local bone = 0.62 - rim * rim * 0.32
+	if v > 0.53 and v < 0.62 and side > 4 then
+		bone += 0.3
+	end
+	return bone
+end
+
+local function rowText(columns: number, x1: number, x2: number, v: number): (string, number)
+	local text = table.create(columns)
+	local total = 0
+	for column = 1, columns do
+		local s = shade(x1 + (x2 - x1) * (column - 0.5) / columns, v)
+		total += s
+		local lit = s * random:NextNumber(0.65, 1)
+		local r = if s >= 0.95 then 130 * lit else 0
+		text[column] = string.format('<font color="rgb(%d,%d,%d)">%s</font>', r, 255 * lit, 125 * lit, GLYPHS[random:NextInteger(1, #GLYPHS)])
+	end
+	return table.concat(text), total / columns
+end
+
+local function add(part: BasePart, position: Vector3, rotation: CFrame, slice: number)
+	table.insert(parts, part)
+	table.insert(pieces, {
+		position = position,
+		rotation = rotation,
+		slice = slice,
+		fling = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.6, 1), random:NextNumber(0, 1)) * 40,
+	})
+end
+
+function Skull.prepare(low: boolean)
+	if folder then
+		return
+	end
+	local created = Instance.new("Folder")
+	created.Name = "Skull"
+	folder = created
+	away = CFrame.new(Config.SetOrigin - Vector3.new(0, 60, 0))
+
+	sliceCount = if low then 16 else 25
+	local rows = 2
+	local tall = HEIGHT / sliceCount
+	local widest = if low then 4.4 else 3
+	local textSize = math.floor(tall / rows * PIXELS)
+
+	for slice = 1, sliceCount do
+		slide[slice], shownSlice[slice] = 0, false
+		local v = (slice - 0.5) / sliceCount
+		local y = (0.5 - v) * HEIGHT
+		local across = halfWidth(v)
+		local deep = across * 0.8
+
+		-- A black block inside, so nothing behind shows through the eyes and nose
+		local core = Make.part("Core", Vector3.new(across * 1.5, tall, deep * 0.9), Color3.new(0, 0, 0), Enum.Material.Neon)
+		core.CFrame = away
+		core.Parent = created
+		table.insert(cores, core)
+		add(core, Vector3.new(0, y, 0), CFrame.identity, slice)
+
+		local count = math.clamp(math.ceil(across * 2.3 / widest), 2, 9)
+		local function point(step: number): Vector3
+			local angle = math.rad(-78 + 156 * step / count)
+			return Vector3.new(math.sin(angle) * across, y, math.cos(angle) * deep)
+		end
+		for step = 1, count do
+			local a, b = point(step - 1), point(step)
+			local width = (b - a).Magnitude
+			local columns = math.max(math.floor(width * PIXELS / (textSize * 0.52)), 1)
+			local lines, light = {}, 0
+			for row = 1, rows do
+				local text, average = rowText(columns, a.X, b.X, (slice - 1 + (row - 0.5) / rows) / sliceCount)
+				lines[row] = text
+				light += average / rows
+			end
+			if light > 0.03 then
+				-- A faint green body behind the characters
+				local panel = Make.part("Bone", Vector3.new(width, tall * 0.97, 0.3), Color3.fromRGB(0, 36 * light, 18 * light), Enum.Material.Neon)
+				panel.CFrame = away
+				local gui = Instance.new("SurfaceGui")
+				gui.Face = Enum.NormalId.Front
+				gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+				gui.PixelsPerStud = PIXELS
+				gui.LightInfluence = 0
+				gui.Brightness = 1.5
+				gui.Parent = panel
+				for row, text in lines do
+					local label = Instance.new("TextLabel")
+					label.BackgroundTransparency = 1
+					label.Position = UDim2.fromScale(0, (row - 1) / rows)
+					label.Size = UDim2.fromScale(1, 1 / rows)
+					label.Font = Enum.Font.Code
+					label.TextSize = textSize
+					label.TextColor3 = Color3.new(1, 1, 1)
+					label.RichText = true
+					label.Text = text
+					label.Parent = gui
+				end
+				panel.Parent = created
+				local middle = (a + b) / 2
+				local outward = Vector3.new(-(b - a).Z, 0, (b - a).X).Unit
+				add(panel, middle, CFrame.lookAt(Vector3.zero, outward), slice)
+			end
+		end
+	end
+
+	eyes = { Flare.new(created, true), Flare.new(created, true) }
+	lamp = Make.part("SkullLight", Vector3.new(0.05, 0.05, 0.05), Color3.new(0, 0, 0))
+	lamp.Transparency = 1
+	local glow = Instance.new("PointLight")
+	glow.Color = Config.Look.Green
+	glow.Brightness = 3
+	glow.Range = 45
+	glow.Shadows = false
+	glow.Parent = lamp
+	lamp.Parent = created
+end
+
+function Skull.open(ctx: any)
+	Skull.prepare(ctx.low)
+	lastTick = -1
+end
+
+-- Where the skull's middle is, facing the hero
+function Skull.frame(): CFrame
+	return Stage.origin() * CFrame.new(Config.Skull.Center) * CFrame.Angles(LEAN, 0, 0)
+end
+
+local function updateSlices(t: number)
+	-- Arrival: top slice first, each sliding in from alternating sides
+	local spacing = (beats.SkullAwakens - 0.2 - beats.SkullForms) / sliceCount
+
+	-- Glitch bursts: bands of slices jump sideways, then settle
+	local burst = 0
+	for _, start in Config.Skull.Glitches do
+		local age = t - start
+		if age >= 0 and age < 0.28 then
+			burst = 1 - age / 0.28
+		end
+	end
+	local tick = math.floor(t * 18)
+	local jump = tick ~= lastTick
+	lastTick = tick
+	local band = 0
+	for slice = 1, sliceCount do
+		local start = beats.SkullForms + (slice - 1) * spacing
+		shownSlice[slice] = t >= start
+		local arriving = 1 - Ease.outCubic(Ease.span(t, start, start + 0.18))
+		if burst > 0 then
+			if jump then
+				if slice == 1 or random:NextNumber() < 0.45 then
+					band = if random:NextNumber() < 0.6 then random:NextNumber(-3.2, 3.2) else 0
+				end
+				slide[slice] = band * burst
+			end
+		elseif arriving > 0 then
+			slide[slice] = arriving * (if slice % 2 == 0 then 16 else -16)
+		else
+			-- A slight ragged offset at rest, always moving a little
+			slide[slice] = math.noise(slice * 0.83, t * 0.6, 3) * 0.35
+		end
+	end
+end
+
+function Skull.update(_ctx: any, t: number)
+	local gone = beats.Explosion + 0.45
+	local active = t >= beats.SkullForms and t < gone
+	Stage.show(folder :: Folder, active)
+	if not active then
+		eyes[1]:hide()
+		eyes[2]:hide()
+		return
+	end
+	updateSlices(t)
+
+	-- Swelling pushes the pieces apart, so light leaks out through the cracks.
+	local swell = Ease.inQuad(Ease.span(t, beats.SkullSwell, beats.Snap))
+	local scale = 1 + 0.14 * swell
+	local coreColor = Color3.new(0, 0, 0):Lerp(Config.Look.Green, swell * 0.8)
+	for _, core in cores do
+		if core.Color ~= coreColor then
+			core.Color = coreColor
+		end
+	end
+
+	local base = Skull.frame()
+	local blast = math.max(t - beats.Explosion, 0)
+	for index, piece in pieces do
+		if shownSlice[piece.slice] then
+			local position = piece.position * scale + Vector3.new(slide[piece.slice], 0, 0)
+			local rotation = piece.rotation
+			if blast > 0 then
+				position = position * (1 + blast * 3) + piece.fling * blast
+				rotation *= CFrame.Angles(blast * piece.fling.X * 0.2, blast * piece.fling.Y * 0.2, 0)
+			end
+			frames[index] = base * CFrame.new(position) * rotation
+		else
+			frames[index] = away
+		end
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+	-- Star eyes: ignite big with the impact, settle, then flare again before the cut
+	local age = t - Config.Skull.EyesAt
+	local size = 0
+	if age >= 0 and blast == 0 then
+		size = 7 * Ease.outCubic(math.min(age / 0.08, 1)) + 13 * math.exp(-age * 7) + math.sin(t * 5) * 0.4 + swell * 5
+	end
+	local y = (0.5 - EYE.v) * HEIGHT * scale
+	for side, eye in eyes do
+		local x = EYE.x * (if side == 1 then -1 else 1) * scale
+		eye:set(base * Vector3.new(x + (slide[math.ceil(EYE.v * sliceCount)] or 0), y, 9 * scale), size, size)
+	end
+	lamp.CFrame = if size > 0 then base * CFrame.new(0, -4, 16) else away
+end
+
+function Skull.close()
+	for _, eye in eyes do
+		eye:hide()
+	end
+end
+
+return Skull
+]==])
+made.Explosion = make("ModuleScript", "Explosion", tracks, [==[
+--!strict
+-- EXPLOSION: white core, expanding dome, ground ring, radial streaks,
+-- lightning and square debris.
+
+local Workspace = game:GetService("Workspace")
+
+local Bolt = require(script.Parent.Parent.Bolt)
+local Config = require(script.Parent.Parent.Config)
+local Ease = require(script.Parent.Parent.Ease)
+local Flare = require(script.Parent.Parent.Flare)
+local Make = require(script.Parent.Parent.Make)
+local Stage = require(script.Parent.Parent.Stage)
+
+local Explosion = {}
+
+local beats = Config.Beats
+local RING_AREA = 110 -- studs across
+local GRAVITY = 30
+
+type Shard = {
+	direction: Vector3,
+	speed: number,
+	start: number,
+	born: number, -- seconds after the blast
+	spin: Vector3?, -- tumbling debris
+	spike: number?, -- length, for the white spikes that stick out of the core
+}
+
+local folder: Folder? = nil
+local core: Part, shell: Part, dome: Part, ring: Frame, ringStroke: UIStroke, lamp: Part, light: PointLight
+local flare: any
+local parts: { BasePart } = {}
+local shards: { Shard } = {}
+local frames: { CFrame } = {}
+local bolts: { any } = {}
+local boltEnds: { Vector3 } = {}
+local random = Random.new(97)
+local away = CFrame.new(Config.SetOrigin - Vector3.new(0, 60, 0))
+
+local function direction(lowest: number): Vector3
+	local angle = random:NextNumber(0, math.pi * 2)
+	local up = random:NextNumber(lowest, 1)
+	local flat = math.sqrt(1 - up * up)
+	return Vector3.new(math.cos(angle) * flat, up, math.sin(angle) * flat)
+end
+
+local function ball(name: string, color: Color3, material: Enum.Material, transparency: number): Part
+	local p = Make.part(name, Vector3.one, color, material)
+	p.Shape = Enum.PartType.Ball
+	p.Transparency = transparency
+	p.CFrame = Stage.origin() * CFrame.new(Config.Skull.Center)
+	return p
+end
+
+function Explosion.prepare(low: boolean)
+	if folder then
+		return
+	end
+	local created = Instance.new("Folder")
+	created.Name = "Explosion"
+	folder = created
+	local look = Config.Look
+	local center = Config.Skull.Center
+
+	core = ball("Core", Color3.fromRGB(235, 255, 242), Enum.Material.Neon, 0)
+	shell = ball("Shell", look.Green, Enum.Material.Neon, 0.7)
+	dome = ball("Dome", look.Green, Enum.Material.ForceField, 0) -- bright edge, clear middle
+	core.Parent, shell.Parent, dome.Parent = created, created, created
+
+	-- The ring is one circle drawn on an invisible sheet just above the floor.
+	local sheet = Make.part("RingSheet", Vector3.new(RING_AREA, 0.05, RING_AREA), Color3.new(0, 0, 0))
+	sheet.Transparency = 1
+	sheet.CFrame = Stage.origin() * CFrame.new(center.X, 0.2, center.Z)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 10
+	gui.LightInfluence = 0
+	gui.Brightness = 4
+	gui.Parent = sheet
+	ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.BackgroundTransparency = 1
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(1, 0)
+	round.Parent = ring
+	ringStroke = Instance.new("UIStroke")
+	ringStroke.Color = look.Hot
+	ringStroke.Parent = ring
+	ring.Parent = gui
+	sheet.Parent = created
+
+	-- Thick spikes make the core a ragged burst instead of a smooth ball.
+	for _ = 1, if low then 26 else 64 do
+		local length = random:NextNumber(14, 32)
+		local part = Make.part("Spike", Vector3.new(random:NextNumber(0.3, 1.3), random:NextNumber(0.3, 1.3), length), Color3.fromRGB(225, 255, 236), Enum.Material.Neon)
+		part.Parent = created
+		table.insert(parts, part)
+		table.insert(shards, { direction = direction(-0.8), speed = 0, start = 0, born = 0, spike = length })
+	end
+	for index = 1, if low then 40 else 150 do
+		local color = if index % 3 == 0 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.4))
+		local part = Make.part("Ray", Vector3.new(random:NextNumber(0.1, 0.35), 0.1, random:NextNumber(10, 30)), color, Enum.Material.Neon)
+		part.Parent = created
+		table.insert(parts, part)
+		table.insert(shards, { direction = direction(-0.35), speed = random:NextNumber(70, 160), start = random:NextNumber(4, 12), born = random:NextNumber(0, 0.45) })
+	end
+	for index = 1, if low then 30 else 95 do
+		local size = random:NextNumber(0.3, 1.5)
+		local color = if index % 5 == 0 then look.Hot else look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0, 0.6))
+		local part = Make.part("Debris", Vector3.new(size * random:NextNumber(1, 2.4), size, size * 0.3), color, Enum.Material.Neon)
+		part.Parent = created
+		table.insert(parts, part)
+		table.insert(shards, {
+			direction = direction(-0.2),
+			speed = random:NextNumber(22, 75),
+			spin = Vector3.new(random:NextNumber(-7, 7), random:NextNumber(-7, 7), random:NextNumber(-7, 7)),
+			start = random:NextNumber(3, 9),
+			born = 0,
+		})
+	end
+	for index = 1, if low then 4 else 9 do
+		bolts[index] = Bolt.new(created, 9, 0.35, look.Hot, 0)
+		boltEnds[index] = center + direction(-0.3) * random:NextNumber(22, 34)
+	end
+
+	flare = Flare.new(created)
+	lamp = Make.part("BlastLight", Vector3.new(0.05, 0.05, 0.05), look.Green)
+	lamp.Transparency = 1
+	lamp.CFrame = Stage.origin() * CFrame.new(0, 12, -14)
+	light = Instance.new("PointLight")
+	light.Color = look.KeyLight
+	light.Range = 45
+	light.Shadows = false
+	light.Parent = lamp
+	lamp.Parent = created
+end
+
+function Explosion.open(ctx: any)
+	Explosion.prepare(ctx.low)
+end
+
+local function hide()
+	flare:hide()
+	for _, bolt in bolts do
+		bolt:hide()
+	end
+end
+
+function Explosion.update(_ctx: any, t: number)
+	local active = t >= beats.Explosion and t < beats.Army
+	Stage.show(folder :: Folder, active)
+	if not active then
+		hide()
+		return
+	end
+	local origin = Stage.origin()
+	local center = Config.Skull.Center
+	local age = t - beats.Explosion
+	local whole = Ease.span(t, beats.Explosion, beats.Army)
+
+	local pop = Ease.outCubic(math.min(age / 0.22, 1))
+	core.Size = Vector3.one * (4 + 21 * pop) * (1 - whole * 0.35)
+	core.Transparency = Ease.span(whole, 0.6, 1) * 0.85
+	-- The shell fills the dome with a soft glow that thins out.
+	shell.Transparency = 0.7 + 0.28 * whole
+	local spread = Ease.outCubic(math.min(age / 0.4, 1))
+	local wide = 10 + 56 * spread + 6 * whole
+	dome.Size = Vector3.one * wide
+	shell.Size = Vector3.one * wide * 0.96
+	dome.Transparency = Ease.span(whole, 0.6, 1) * 0.8
+
+	local across = (8 + 96 * Ease.outCubic(whole)) / RING_AREA
+	ring.Size = UDim2.fromScale(across, across)
+	ringStroke.Thickness = 5 + 16 * (1 - whole)
+	ringStroke.Transparency = whole * whole
+
+	for index, shard in shards do
+		local life = age - shard.born
+		if life < 0 then
+			frames[index] = away
+			continue
+		end
+		if shard.spike then
+			-- Shoots out with the pop, then slowly sinks back into the core
+			local out = shard.spike * (0.5 * pop - 0.45 * Ease.inQuad(whole))
+			local tip = center + shard.direction * out
+			frames[index] = origin * CFrame.lookAt(tip, tip + shard.direction)
+			continue
+		end
+		-- Fast at first, then drag takes over
+		local distance = shard.start + shard.speed * (1 - math.exp(-life * 2.6)) / 2.6 * 1.6
+		local position = center + shard.direction * distance
+		if shard.spin then
+			position -= Vector3.new(0, GRAVITY * age * age / 2, 0)
+			local spin = shard.spin * age
+			frames[index] = origin * CFrame.new(position) * CFrame.Angles(spin.X, spin.Y, spin.Z)
+		else
+			frames[index] = origin * CFrame.lookAt(position, position + shard.direction)
+		end
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+	for index, bolt in bolts do
+		-- Each bolt lives for part of the blast, so they overlap instead of blinking together.
+		local from = (index % 3) * 0.12
+		bolt:draw({
+			from = center,
+			to = boltEnds[index],
+			rise = 0,
+			reach = if age >= from then Ease.outCubic(math.min((age - from) / 0.12, 1)) else 0,
+			jitter = 4,
+			seed = index + 60,
+			thickness = 1 - Ease.span(age, from + 0.15, from + 0.5),
+		}, t)
+	end
+	flare:set(origin * (center + Vector3.new(0, 0, 14)), 130 * (1 - whole * 0.5), 9 * (1 - whole))
+	light.Brightness = 7 * (1 - whole)
+end
+
+function Explosion.close()
+	hide()
+end
+
+return Explosion
+]==])
+made.Hero = make("ModuleScript", "Hero", tracks, [==[
+--!strict
+-- Your avatar's copy. For now it only walks; pass 5 adds the animations.
+
+local Config = require(script.Parent.Parent.Config)
+local Ease = require(script.Parent.Parent.Ease)
+local Stage = require(script.Parent.Parent.Stage)
+
+local Hero = {}
+
+function Hero.open(_ctx: any) end
+
+function Hero.update(ctx: any, t: number)
+	local walk = ctx.heroWalk * Ease.span(t, Config.Beats.Army, Config.Beats.Pose)
 	Stage.place(ctx.hero, CFrame.new(0, 0, walk))
 end
 
-function Blocking.close() end
+function Hero.close() end
 
-return Blocking
+return Hero
+]==])
+made.Tendrils = make("ModuleScript", "Tendrils", tracks, [==[
+--!strict
+-- CHARGE and PULL: glowing hands, then five crackling tendrils that arc from the
+-- hero's hand to the dummies, each dummy trailing a line down to the floor.
+
+local Bolt = require(script.Parent.Parent.Bolt)
+local Config = require(script.Parent.Parent.Config)
+local Ease = require(script.Parent.Parent.Ease)
+local Flare = require(script.Parent.Parent.Flare)
+local Make = require(script.Parent.Parent.Make)
+local Rigs = require(script.Parent.Rigs)
+local Stage = require(script.Parent.Parent.Stage)
+
+local Tendrils = {}
+
+local beats = Config.Beats
+local RISE = { 3, 1.8, 2.6, 4, 2.4 } -- different arc heights, so they fan out
+
+type Tendril = { core: any, crackle: any, halo: any?, leash: any }
+
+local folder: Folder? = nil
+local tendrils: { Tendril } = {}
+local palms: { any } = {}
+local lamp: Part
+
+function Tendrils.prepare(low: boolean)
+	if folder then
+		return
+	end
+	local created = Instance.new("Folder")
+	created.Name = "Tendrils"
+	folder = created
+	local look = Config.Look
+	local segments = if low then 8 else 14
+	for index = 1, Config.Dummies.Count do
+		tendrils[index] = {
+			core = Bolt.new(created, segments, 0.12, look.Hot, 0),
+			crackle = Bolt.new(created, segments, 0.045, look.Green, 0),
+			halo = if low then nil else Bolt.new(created, segments, 0.42, look.Green, 0.82),
+			leash = Bolt.new(created, 3, 0.09, look.Green, 0.1),
+		}
+	end
+	palms = { Flare.new(created), Flare.new(created) }
+	lamp = Make.part("PalmLight", Vector3.new(0.05, 0.05, 0.05), look.Green)
+	lamp.Transparency = 1
+	local glow = Instance.new("PointLight")
+	glow.Color = look.KeyLight
+	glow.Brightness = 3
+	glow.Range = 9
+	glow.Shadows = false
+	glow.Parent = lamp
+	lamp.Parent = created
+end
+
+function Tendrils.open(ctx: any)
+	Tendrils.prepare(ctx.low);
+	(folder :: Folder).Parent = ctx.folder
+end
+
+local function hideAll()
+	for _, tendril in tendrils do
+		tendril.core:hide()
+		tendril.crackle:hide()
+		tendril.leash:hide()
+		if tendril.halo then
+			tendril.halo:hide()
+		end
+	end
+	for _, palm in palms do
+		palm:hide()
+	end
+end
+
+function Tendrils.update(ctx: any, t: number)
+	local gone = beats.Collapse + 0.3
+	local active = t >= beats.Charge and t < gone
+	Stage.show(folder :: Folder, active)
+	if not active then
+		hideAll()
+		return
+	end
+
+	-- Hands: build up through CHARGE, flash on the throw, then settle
+	local right, left = Stage.hands(ctx.hero)
+	local charge = Ease.span(t, beats.Charge, beats.Pull)
+	local throw = 1 - Ease.span(t, beats.Pull, beats.Pull + 0.35)
+	local fade = 1 - Ease.span(t, beats.Collapse, gone)
+	local size = (if t < beats.Pull then charge else 0.6 + throw) * fade
+	palms[1]:set(right, 3.4 * size, 1.5 * size)
+	palms[2]:set(left, if t < beats.Pull then 3 * size else 0, 1.3 * size)
+	lamp.CFrame = CFrame.new(right)
+
+	local hand = right - Config.SetOrigin
+	for index, tendril in tendrils do
+		local feet = Rigs.position(index, t)
+		if feet then
+			local chest = feet.Position + Vector3.new(0, 3.2, 0)
+			local leave = beats.Pull + 0.03 + index * 0.02
+			local reach = Ease.outCubic(Ease.span(t, leave, leave + 0.3))
+			local shape = {
+				from = hand,
+				to = chest,
+				rise = RISE[(index - 1) % #RISE + 1],
+				reach = reach,
+				jitter = 0.45,
+				seed = index,
+				thickness = fade,
+			}
+			tendril.core:draw(shape, t)
+			if tendril.halo then
+				tendril.halo:draw(shape, t)
+			end
+			shape.jitter = 1.5
+			shape.seed = index + 20
+			tendril.crackle:draw(shape, t)
+
+			local home = Stage.dummyHome(index).Position
+			tendril.leash:draw({
+				from = home,
+				to = feet.Position + Vector3.new(0, 0.6, 0),
+				rise = 0,
+				reach = if feet.Position.Y > 0.2 then 1 else 0,
+				jitter = 0.08,
+				seed = index + 40,
+				thickness = fade,
+			}, t)
+		end
+	end
+end
+
+function Tendrils.close()
+	hideAll()
+end
+
+return Tendrils
 ]==])
 made.OverrideServer = make("Script", "OverrideServer", nil, [==[
 --!strict
@@ -2805,4 +3729,4 @@ pill.Activated:Connect(tryActivate) -- touch screens have no V key
 put(package, game:GetService("ReplicatedStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 3 installed. Press Play, then V.")
+print("OVERRIDE pass 4 installed. Press Play, then V.")

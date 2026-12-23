@@ -65,6 +65,8 @@ Config.Dummies = {
 Config.Skull = {
 	Center = Vector3.new(0, 17, -38),
 	Height = 30,
+	EyesAt = 8.5,
+	Glitches = { 9.0, 9.65 }, -- the slices jump sideways
 }
 
 -- TIMELINE (seconds from activation) ------------------------------------------
@@ -117,6 +119,12 @@ Config.Flashes = {
 	{ Time = 2.5, Fade = 0.35, Peak = 0.9, Color = Color3.fromRGB(120, 255, 170) },
 	{ Time = 10.9, Fade = 0.45, Peak = 0.7, Color = Color3.fromRGB(225, 255, 235) },
 	{ Time = 13.7, Fade = 0.4, Peak = 0.5, Color = Color3.fromRGB(0, 255, 110) },
+}
+
+-- Blocks of picture tearing across the screen. Amount 1 shows about 24 small blocks.
+Config.ScreenGlitches = {
+	{ From = 6.6, To = 7.0, Amount = 1 },
+	{ From = 7.0, To = 7.6, Amount = 0.35 },
 }
 
 -- ASSETS YOU SUPPLY -----------------------------------------------------------

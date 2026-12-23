@@ -14,6 +14,9 @@ local topBar: Frame
 local bottomBar: Frame
 local flash: Frame
 local readout: TextLabel
+local blocks: { Frame } = {}
+local blockTick = -1
+local random = Random.new(23)
 
 local function fill(name: string, color: Color3, zIndex: number): Frame
 	local frame = Instance.new("Frame")
@@ -35,6 +38,13 @@ function Overlay.open(): ScreenGui
 
 		flash = fill("Flash", Color3.new(1, 1, 1), 1)
 		flash.Parent = created
+		for index = 1, 24 do
+			local color = if index % 4 == 0 then Color3.new(0, 0, 0) else Config.Look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0.2, 0.75))
+			local block = fill("Block", color, 1)
+			block.Visible = false
+			block.Parent = created
+			blocks[index] = block
+		end
 		black = fill("Black", Color3.new(0, 0, 0), 2)
 		black.Parent = created
 		topBar = fill("TopBar", Color3.new(0, 0, 0), 2)
@@ -63,9 +73,34 @@ function Overlay.open(): ScreenGui
 	return screen
 end
 
+-- Small blocks that jump a few times a second. They cover little of the screen
+-- at once, so this never becomes a full-screen flash.
+local function updateBlocks(t: number)
+	local amount = 0
+	for _, item in Config.ScreenGlitches do
+		if t >= item.From and t < item.To then
+			amount = item.Amount
+		end
+	end
+	local tick = if amount > 0 then math.floor(t * 10) else -1
+	if tick == blockTick then
+		return
+	end
+	blockTick = tick
+	for index, block in blocks do
+		block.Visible = index <= amount * #blocks
+		if block.Visible then
+			block.Position = UDim2.fromScale(random:NextNumber(-0.05, 0.95), random:NextNumber(0, 0.97))
+			block.Size = UDim2.fromScale(random:NextNumber(0.02, 0.2), random:NextNumber(0.006, 0.035))
+		end
+	end
+end
+
 function Overlay.update(t: number, shotName: string)
 	-- Hard cut to black, then a quick reveal.
 	black.BackgroundTransparency = Ease.span(t, 0.1, 0.3)
+
+	updateBlocks(t)
 
 	-- TV shutoff: black closes in from top and bottom. Pass 5 adds the green line and glitches.
 	local closed = Ease.outCubic(Ease.span(t, Config.Beats.Shutoff, Config.Duration - 0.05))

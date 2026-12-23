@@ -91,8 +91,8 @@ function Rigs.open(ctx: any)
 	(folder :: Folder).Parent = ctx.folder
 end
 
--- Where a dummy stands, or nil while it is out of the scene.
-local function position(index: number, t: number): CFrame?
+-- Where a dummy stands (set space), or nil while it is out of the scene.
+function Rigs.position(index: number, t: number): CFrame?
 	local home = Stage.dummyHome(index)
 	if t >= beats.Army then
 		-- They fill in from the right of the picture to the left.
@@ -156,8 +156,10 @@ end
 
 local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	local origin = Stage.origin()
-	local feet = position(index, t)
-	Stage.show(dummy.model, feet ~= nil)
+	local feet = Rigs.position(index, t)
+	-- In COLLAPSE the body gives way to flying slices.
+	local tearing = t >= beats.Collapse and t < beats.SkullForms
+	Stage.show(dummy.model, feet ~= nil and not (tearing and t >= beats.Collapse + 0.35))
 	if not feet then
 		effect.glitch:hide()
 		effect.flare:hide()
@@ -216,7 +218,7 @@ local function updateRig(dummy: any, effect: Effect, index: number, t: number)
 	dummy.outline.Enabled = scan >= 1
 	dummy.outline.FillTransparency = if arrival < 0.45 then 0.15 + 0.85 * arrival / 0.45 else 1
 
-	effect.glitch:draw(middle, Vector3.new(6, 5.6, 2.4), math.min(shock * 1.3, 1), t + index * 0.013)
+	effect.glitch:draw(middle, Vector3.new(6, 5.6, 2.4), if tearing then 1 else math.min(shock * 1.3, 1), t + index * 0.013)
 
 	-- Targeting bracket snaps down onto the dummy, holds, and vanishes
 	local since = math.min(age, arrival)

@@ -23,7 +23,11 @@ local tracks: { any } = {
 	require(script.Parent.Tracks.Terminals),
 	require(script.Parent.Tracks.Traces),
 	require(script.Parent.Tracks.Rigs),
-	require(script.Parent.Tracks.Blocking),
+	require(script.Parent.Tracks.Collapse),
+	require(script.Parent.Tracks.Skull),
+	require(script.Parent.Tracks.Explosion),
+	require(script.Parent.Tracks.Hero),
+	require(script.Parent.Tracks.Tendrils), -- after Hero, because it follows the hand
 }
 
 local STEP_NAME = "OverrideScene"

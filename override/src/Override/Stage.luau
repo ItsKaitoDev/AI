@@ -260,6 +260,18 @@ function Stage.place(actor: Actor, feet: CFrame)
 	actor.model:PivotTo(Stage.origin() * feet * CFrame.new(0, actor.height, 0))
 end
 
+-- World positions of the hero's right and left hands, for R15 and R6
+function Stage.hands(hero: Actor): (Vector3, Vector3)
+	local function palm(r15: string, r6: string): Vector3
+		local part = hero.model:FindFirstChild(r15) or hero.model:FindFirstChild(r6)
+		if part and part:IsA("BasePart") then
+			return (part.CFrame * CFrame.new(0, -part.Size.Y / 2, 0)).Position
+		end
+		return hero.root.Position
+	end
+	return palm("RightHand", "Right Arm"), palm("LeftHand", "Left Arm")
+end
+
 function Stage.show(instance: Instance, visible: boolean)
 	local parent = if visible then folder else nil
 	if instance.Parent ~= parent then
