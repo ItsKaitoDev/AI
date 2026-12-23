@@ -4,6 +4,7 @@
 local Lighting = game:GetService("Lighting")
 
 local Config = require(script.Parent.Parent.Config)
+local Ease = require(script.Parent.Parent.Ease)
 local Make = require(script.Parent.Parent.Make)
 local Stage = require(script.Parent.Parent.Stage)
 
@@ -13,10 +14,10 @@ local ROOM = 300
 local ROOM_HEIGHT = 170
 local FLOOR_REACH = 62 -- circuit lines stop here
 
-type Built = { folder: Folder, heroLights: Part, effects: { Instance } }
+type Built = { folder: Folder, heroLights: Part, kicked: { { light: PointLight, base: number } }, effects: { Instance } }
 local built: Built? = nil
 
-local function light(parent: Instance, offset: Vector3, color: Color3, brightness: number, range: number)
+local function light(parent: Instance, offset: Vector3, color: Color3, brightness: number, range: number): { light: PointLight, base: number }
 	local attachment = Instance.new("Attachment")
 	attachment.Position = offset
 	attachment.Parent = parent
@@ -26,6 +27,7 @@ local function light(parent: Instance, offset: Vector3, color: Color3, brightnes
 	point.Range = range
 	point.Shadows = false
 	point.Parent = attachment
+	return { light = point, base = brightness }
 end
 
 -- Buses of parallel lines that only turn by 45 degrees, ending in round pads.
@@ -129,15 +131,15 @@ local function build(low: boolean): Built
 	-- Lights that travel with the hero: a soft mint key in front, a green rim behind.
 	local heroLights = Make.part("HeroLights", Vector3.one, black)
 	heroLights.Transparency = 1
-	light(heroLights, Vector3.new(4, 3, -6), look.KeyLight, look.KeyBrightness, 20)
-	light(heroLights, Vector3.new(-3, 4, 5), look.RimLight, look.RimBrightness, 16)
+	local key = light(heroLights, Vector3.new(4, 3, -6), look.KeyLight, look.KeyBrightness, 20)
+	local rim = light(heroLights, Vector3.new(-3, 4, 5), look.RimLight, look.RimBrightness, 16)
 	heroLights.Parent = folder
 
 	-- One light over the targets.
 	local rigLight = Make.part("RigLight", Vector3.one, black)
 	rigLight.Transparency = 1
 	rigLight.CFrame = origin * CFrame.new(0, 9, -13)
-	light(rigLight, Vector3.zero, look.TargetLight, look.TargetBrightness, 36)
+	local rigs = light(rigLight, Vector3.zero, look.TargetLight, look.TargetBrightness, 36)
 	rigLight.Parent = folder
 
 	local bloom = Instance.new("BloomEffect")
@@ -151,7 +153,7 @@ local function build(low: boolean): Built
 	grade.Saturation = look.Saturation
 	grade.TintColor = look.Tint
 
-	return { folder = folder, heroLights = heroLights, effects = { bloom, grade } }
+	return { folder = folder, heroLights = heroLights, kicked = { key, rim, rigs }, effects = { bloom, grade } }
 end
 
 function World.prepare(low: boolean)
@@ -169,9 +171,20 @@ function World.open(ctx: any)
 	end
 end
 
-function World.update(ctx: any, _t: number)
+function World.update(ctx: any, t: number)
 	local set = built :: Built
 	set.heroLights.CFrame = ctx.hero.root.CFrame
+	-- Big hits light up everyone for a moment.
+	local kick = 0
+	for _, impact in Config.Impacts do
+		kick += impact.Strength * Ease.pulse(t - impact.Time, 0.04, 0.55)
+	end
+	for _, item in set.kicked do
+		local wanted = item.base * (1 + Config.VFX.Atmosphere.ImpactKick * kick)
+		if item.light.Brightness ~= wanted then
+			item.light.Brightness = wanted
+		end
+	end
 end
 
 function World.close()

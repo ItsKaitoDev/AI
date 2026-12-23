@@ -25,10 +25,11 @@ After changing anything in `src`, run `python3 build.py` to rebuild `install.lua
 - `FrameRate`: prints the frame rate after each run
 - `Tracks/World`: black room, circuit floor, lights, bloom
 - `Tracks/CodeRain`: falling characters
+- `Tracks/Motes`: small specks close to the camera
 - `Tracks/Terminals`: keyboard, screens, typing
 - `Tracks/Traces`: energy lines, sparks, speed lines
 - `Tracks/Rigs`: the targets and the takeover effect
-- `Bolt`, `Draw`, `Flare`, `Glitch`, `Make`: shared effect helpers
+- `Bolt`, `Draw`, `Flare`, `Glitch`, `Glow`, `Make`, `Ring`: shared effect helpers
 - `Tracks/Tendrils`, `Tracks/Collapse`, `Tracks/Skull`, `Tracks/Explosion`: the big middle section
 - `Tracks/Hero`: your avatar's animation
 - `Tracks/Sound`: plays the sounds

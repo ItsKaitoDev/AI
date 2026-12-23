@@ -105,9 +105,11 @@ function CodeRain.prepare(low: boolean)
 	created.Name = "CodeRain"
 	folder = created
 
+	-- The far ring is dimmer, so the near one stands out.
+	local far = Config.VFX.Atmosphere.FarRain
 	local rings = if low
-		then { { lanes = 26, radius = 47, width = 8, columns = 3, glow = 1, copies = 3 }, { lanes = 16, radius = 72, width = 15, columns = 5, glow = 0.55, copies = 2 } }
-		else { { lanes = 36, radius = 47, width = 7.5, columns = 4, glow = 1, copies = 3 }, { lanes = 28, radius = 72, width = 13, columns = 6, glow = 0.55, copies = 2 } }
+		then { { lanes = 26, radius = 47, width = 8, columns = 3, glow = 1, copies = 3 }, { lanes = 16, radius = 72, width = 15, columns = 5, glow = far, copies = 2 } }
+		else { { lanes = 36, radius = 47, width = 7.5, columns = 4, glow = 1, copies = 3 }, { lanes = 28, radius = 72, width = 13, columns = 6, glow = far, copies = 2 } }
 	for _, ring in rings do
 		for lane = 1, ring.lanes do
 			local angle = (lane + random:NextNumber(-0.2, 0.2)) / ring.lanes * math.pi * 2

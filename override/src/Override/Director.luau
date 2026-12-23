@@ -21,6 +21,7 @@ local Stage = require(script.Parent.Stage)
 local tracks: { any } = {
 	require(script.Parent.Tracks.World),
 	require(script.Parent.Tracks.CodeRain),
+	require(script.Parent.Tracks.Motes),
 	require(script.Parent.Tracks.Terminals),
 	require(script.Parent.Tracks.Traces),
 	require(script.Parent.Tracks.Rigs),

@@ -1,5 +1,5 @@
 --!strict
--- TRACES: white-hot lines that run along circuit paths, one to each target,
+-- TRACES: glowing comets that run along circuit paths, one to each target,
 -- each arriving exactly as that target is taken over. Also the speed lines.
 
 local Workspace = game:GetService("Workspace")
@@ -7,27 +7,30 @@ local Workspace = game:GetService("Workspace")
 local Config = require(script.Parent.Parent.Config)
 local Ease = require(script.Parent.Parent.Ease)
 local Flare = require(script.Parent.Parent.Flare)
+local Glow = require(script.Parent.Parent.Glow)
 local Make = require(script.Parent.Parent.Make)
 local Stage = require(script.Parent.Parent.Stage)
 
 local Traces = {}
 
-local TAIL = 7 -- studs of white-hot line behind each head
-local HALO = 12
+local vfx = Config.VFX.Traces
 local RUN = 0.8 -- below 1: the lines leave fast and settle as they arrive
 local SPEED_DEPTH = 70
 
 type Strip = { part: BasePart, width: number, from: number, to: number }
+-- One stretch of the fading tail: beams stacked on the same two points
+type Piece = { a: Attachment, b: Attachment, beams: { Beam }, on: boolean }
 type Path = {
 	points: { Vector3 },
 	marks: { number }, -- distance along the path at each point
 	length: number,
 	core: { Strip },
-	tail: { Strip },
-	halo: { Strip },
+	tail: { Piece },
+	glow: any,
+	lamp: PointLight,
 	flare: any,
 	light: Part,
-	bits: { { part: BasePart, share: number, at: number, drift: Vector3 } }, -- share: 0-1 along the path
+	bits: { { part: BasePart, corner: number, share: number, at: number, drift: Vector3, life: number, spin: number } }, -- corner 0: anywhere along the path
 }
 
 local folder: Folder? = nil
@@ -35,7 +38,9 @@ local paths: { Path } = {}
 local speed: { BasePart } = {}
 local speedFrames: { CFrame } = {}
 local speedSpots: { Vector3 } = {}
-local speedShown = false
+local speedShown = 0
+local burst: any
+local burstFlare: any
 local random = Random.new(17)
 local away: CFrame
 
@@ -82,7 +87,7 @@ local function aim(path: Path, index: number)
 	end
 	path.length = path.marks[#path.marks]
 	for _, bit in path.bits do
-		bit.at = bit.share * path.length
+		bit.at = if bit.corner > 0 then path.marks[bit.corner] else bit.share * path.length
 	end
 end
 
@@ -96,6 +101,68 @@ local function strips(parent: Instance, count: number, width: number, color: Col
 		made[index] = { part = part, width = width, from = 0, to = 0 }
 	end
 	return made
+end
+
+local LAYERS = {
+	{ width = vfx.CoreWidth, clear = 0 },
+	{ width = vfx.GlowWidth, clear = 0.55 },
+	-- High quality adds softer, wider layers, so the edge melts away.
+	{ width = vfx.GlowWidth + (vfx.HazeWidth - vfx.GlowWidth) * 0.4, clear = 0.82 },
+	{ width = vfx.HazeWidth, clear = 0.93 },
+}
+
+local function tailPieces(parent: Instance, count: number, low: boolean): { Piece }
+	local holder = Make.part("Tail", Vector3.new(0.05, 0.05, 0.05), Color3.new(0, 0, 0))
+	holder.Transparency = 1
+	holder.CFrame = Stage.origin()
+	holder.Parent = parent
+	local made = {}
+	for index = 1, count do
+		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+		a.Parent, b.Parent = holder, holder
+		local beams = {}
+		for layer = 1, if low then 2 else #LAYERS do
+			local color = if layer == 1 then Config.Look.Hot else Config.Look.Green
+			beams[layer] = Make.beam(holder, a, b, 0, 0, color, 1)
+		end
+		made[index] = { a = a, b = b, beams = beams, on = false }
+	end
+	return made
+end
+
+-- Draws the tail behind `head`: widest and brightest at the head, gone at the end.
+-- power fades the whole tail.
+local function drawTail(path: Path, head: number, length: number, power: number)
+	local start = math.max(head - length, 0)
+	for index, piece in path.tail do
+		-- With fewer than five targets, unused lines have no marks yet.
+		local first, last = path.marks[index], path.marks[index + 1]
+		local from = if last then math.max(start, first) else 0
+		local to = if last then math.min(head, last) else 0
+		local on = power > 0.02 and to - from > 0.02
+		if on ~= piece.on then
+			piece.on = on
+			for _, beam in piece.beams do
+				beam.Enabled = on
+			end
+		end
+		if on then
+			local a, b = path.points[index], path.points[index + 1]
+			local along = (b - a).Unit
+			local lift = Vector3.new(0, 0.2, 0)
+			piece.a.Position = a + along * (from - path.marks[index]) + lift
+			piece.b.Position = a + along * (to - path.marks[index]) + lift
+			local u0 = math.clamp(1 - (head - from) / length, 0, 1) ^ 1.5
+			local u1 = math.clamp(1 - (head - to) / length, 0, 1) ^ 1.5
+			for layer, beam in piece.beams do
+				local style = LAYERS[layer]
+				beam.Width0 = style.width * (0.25 + 0.75 * u0)
+				beam.Width1 = style.width * (0.25 + 0.75 * u1)
+				local solid = (1 - style.clear) * power
+				beam.Transparency = NumberSequence.new(1 - solid * u0, 1 - solid * u1)
+			end
+		end
+	end
 end
 
 -- Lights up the stretch of path between two distances.
@@ -156,30 +223,38 @@ function Traces.prepare(low: boolean)
 		lamp.Parent = created
 
 		local bits = {}
-		for i = 1, if low then 5 else 14 do
+		-- Most sparks fly off the corners, the rest anywhere along the line.
+		for i = 1, if low then 8 else 24 do
 			local size = random:NextNumber(0.06, 0.2)
 			local part = Make.part("Bit", Vector3.new(size * random:NextNumber(1, 2.5), size, 0.05), if i % 3 == 0 then look.Hot else look.Green, Enum.Material.Neon)
 			part.CFrame = away
 			part.Parent = created
 			bits[i] = {
 				part = part,
+				corner = if i % 4 == 0 then 0 else 2 + i % (pieces - 1),
 				share = random:NextNumber(0.1, 0.95),
 				at = 0,
-				drift = Vector3.new(random:NextNumber(-3, 3), random:NextNumber(1, 4), random:NextNumber(-2, 2)),
+				drift = Vector3.new(random:NextNumber(-0.7, 0.7), random:NextNumber(0.25, 1), random:NextNumber(-0.7, 0.4)) * vfx.SparkSpeed,
+				life = random:NextNumber(0.5, 1) * vfx.SparkLife,
+				spin = random:NextNumber(-14, 14),
 			}
 		end
 		paths[index] = {
 			points = {},
 			marks = {},
 			length = 0,
-			core = strips(created, pieces, 0.2, look.Green, 0),
-			tail = strips(created, pieces, 0.32, look.Hot, 0),
-			halo = strips(created, pieces, 1.3, look.Green, 0.72),
+			core = strips(created, pieces, vfx.RestWidth, look.Green, 0),
+			tail = tailPieces(created, pieces, low),
+			glow = Glow.point(created, true, not low),
+			lamp = glow,
 			flare = Flare.new(created),
 			light = lamp,
 			bits = bits,
 		}
 	end
+
+	burst = Glow.point(created, true, not low)
+	burstFlare = Flare.new(created)
 
 	for index = 1, if low then 16 else 44 do
 		local angle = random:NextNumber(0, math.pi * 2)
@@ -200,12 +275,11 @@ function Traces.open(ctx: any)
 	end
 	-- Start with everything put away, whatever the last scene left behind
 	for _, path in paths do
-		for _, set in { path.core, path.tail, path.halo } do
-			for _, strip in set do
-				strip.from, strip.to = 0, 0
-				strip.part.CFrame = away
-			end
+		for _, strip in path.core do
+			strip.from, strip.to = 0, 0
+			strip.part.CFrame = away
 		end
+		drawTail(path, 0, vfx.Tail, 0)
 		for _, bit in path.bits do
 			bit.part.CFrame = away
 		end
@@ -221,6 +295,7 @@ function Traces.update(ctx: any, t: number)
 	local fade = Ease.span(t, beats.Charge, beats.SkullForms)
 	local coreColor = Config.Look.Green:Lerp(Color3.new(0, 0, 0), fade)
 
+	local heads = Vector3.zero
 	for index = 1, Stage.count() do
 		local path = paths[index]
 		local hit = Stage.hitTime(index)
@@ -235,36 +310,52 @@ function Traces.update(ctx: any, t: number)
 				strip.part.Color = coreColor
 			end
 		end
-		-- The hot tail catches up with the head once the line has arrived.
-		local after = math.max(t - hit, 0) / 0.25
-		local tailStart = if running or after < 1 then head - TAIL * (1 - math.min(after, 1)) else head
-		light(path, path.tail, math.max(tailStart, 0), if shown then head else 0, 0.13)
-		light(path, path.halo, math.max(head - HALO * (1 - math.min(after, 1)), 0), if shown then head else 0, 0.08)
+		-- The tail follows the head, then drains into the target and fades.
+		local after = math.max(t - hit, 0)
+		local arrived = Ease.span(after, 0, 0.35)
+		local grown = Ease.outCubic(Ease.span(t, Config.TraceLaunch, Config.TraceLaunch + 0.12))
+		drawTail(path, head, vfx.Tail * (1 - 0.7 * arrived), if shown then grown * (1 - arrived) ^ 2 else 0)
 
-		local spot = origin * (pointAt(path, head) + Vector3.new(0, 0.25, 0))
-		path.light.CFrame = if running then CFrame.new(spot) else away
-		-- Flares are widest at launch, which makes the opening burst.
-		local burst = 1 - Ease.span(t, Config.TraceLaunch, Config.TraceLaunch + 0.8)
-		path.flare:set(spot, if running then 7 + 20 * burst else 0, 0.8 + 2.2 * burst)
+		local point = pointAt(path, head)
+		local spot = origin * (point + Vector3.new(0, 0.3, 0))
+		heads += point
+		-- Each head shimmers at its own speed, and flares once as it lands.
+		local shimmer = 1 + 0.18 * math.noise(t * (9 + index), index * 3.3)
+		local landing = Ease.pulse(t - hit, 0.03, 0.3)
+		local power = if running then grown else landing
+		path.glow:set(spot, vfx.HeadSize * shimmer * (1 + landing * 0.6), if shown then power else 0)
+		path.flare:set(spot, if shown then 8 * power * shimmer else 0, 0.55)
+		path.light.CFrame = if power > 0 and shown then CFrame.new(spot) else away
+		path.lamp.Brightness = 3 * power
 
-		-- Square sparks thrown up as the head passes
+		-- Sparks: thrown up as the head passes, then they fall and shrink away
 		for _, bit in path.bits do
 			local passed = Config.TraceLaunch + (hit - Config.TraceLaunch) * (bit.at / path.length) ^ (1 / RUN)
 			local age = t - passed
-			if age >= 0 and age < 0.5 then
-				bit.part.CFrame = origin * CFrame.new(pointAt(path, bit.at) + bit.drift * age + Vector3.new(0, 0.2, 0))
+			if age >= 0 and age < bit.life then
+				local fall = Vector3.new(0, 0.2 - 11 * age * age, 0)
+				local position = pointAt(path, bit.at) + bit.drift * age + fall
+				bit.part.CFrame = origin * CFrame.new(position.X, math.max(position.Y, 0.1), position.Z) * CFrame.Angles(0, 0, bit.spin * age)
+				Make.fade(bit.part, (age / bit.life) ^ 2)
 			elseif bit.part.CFrame ~= away then
 				bit.part.CFrame = away
 			end
 		end
 	end
 
+	-- One big burst rides with the heads as they launch.
+	local launch = Ease.pulse(t - Config.TraceLaunch - 0.08, 0.2, 0.6)
+	local center = origin * (heads / Stage.count() + Vector3.new(0, 0.2, 0))
+	burst:set(center, vfx.BurstSize * (0.4 + 0.6 * launch), launch)
+	burstFlare:set(center, 34 * launch, 1.6 * launch)
+
 	-- Speed lines rush past the camera
-	local racing = t >= beats.Traces - 0.05 and t < beats.Takeover
-	if racing or speedShown then
+	local racing = Ease.outCubic(Ease.span(t, beats.Traces - 0.05, beats.Traces + 0.25)) * (1 - Ease.span(t, beats.Takeover - 0.15, beats.Takeover))
+	if racing > 0 or speedShown > 0 then
 		speedShown = racing
 		for index, spot in speedSpots do
-			if racing then
+			Make.fade(speed[index], 1 - racing)
+			if racing > 0 then
 				local depth = SPEED_DEPTH - (spot.Z + t * 110) % SPEED_DEPTH
 				speedFrames[index] = ctx.camera * CFrame.new(spot.X, spot.Y, -depth)
 			else
@@ -276,8 +367,11 @@ function Traces.update(ctx: any, t: number)
 end
 
 function Traces.close()
+	burst:hide()
+	burstFlare:hide()
 	for _, path in paths do
 		path.flare:hide()
+		path.glow:hide()
 	end
 end
 

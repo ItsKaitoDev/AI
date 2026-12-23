@@ -13,11 +13,12 @@ Glitch.__index = Glitch
 local random = Random.new(5)
 local JUMPS_PER_SECOND = 20
 
-function Glitch.new(parent: Instance, count: number, longest: number)
+function Glitch.new(parent: Instance, count: number, longest: number, thickness: number?)
 	local parts: { BasePart } = {}
 	local parked: { CFrame } = {}
 	local away = CFrame.new(Config.SetOrigin - Vector3.new(0, 40, 0)) -- under the floor
 	local black = Color3.new(0, 0, 0)
+	local thickest = thickness or 0.17
 	for index = 1, count do
 		local length = random:NextNumber(0.15, 1) ^ 1.6 * longest
 		local color = Config.Look.Green:Lerp(black, random:NextNumber(0, 0.75))
@@ -26,7 +27,7 @@ function Glitch.new(parent: Instance, count: number, longest: number)
 		elseif index % 5 == 0 then
 			color = black
 		end
-		parts[index] = Make.part("Slice", Vector3.new(length, random:NextNumber(0.04, 0.17), 0.06), color, Enum.Material.Neon)
+		parts[index] = Make.part("Slice", Vector3.new(length, random:NextNumber(0.25, 1) * thickest, 0.06), color, Enum.Material.Neon)
 		parts[index].CFrame = away
 		parts[index].Parent = parent
 		parked[index] = away
@@ -51,9 +52,10 @@ function Glitch.draw(self: any, box: CFrame, size: Vector3, strength: number, t:
 		if index / count <= strength then
 			self.frames[index] = box
 				* CFrame.new(
-					random:NextNumber(-0.5, 0.5) * size.X,
+					-- Crowded in the middle, thinning out to the sides, in front of or behind the body
+					(random:NextNumber(-0.5, 0.5) + random:NextNumber(-0.5, 0.5)) / 2 * size.X,
 					random:NextNumber(-0.5, 0.5) * size.Y,
-					random:NextNumber(-0.5, 0.5) * size.Z
+					(if random:NextNumber() < 0.7 then -1 else 1) * random:NextNumber(0.3, 0.5) * size.Z
 				)
 		else
 			self.frames[index] = self.parked[index]

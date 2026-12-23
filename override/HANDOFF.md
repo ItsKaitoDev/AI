@@ -12,6 +12,7 @@ Everything is in this folder on GitHub: ItsKaitoDev/AI, branch claude/eloquent-b
 - Character list: the cutscene takes 1 to 5 character models, R6 or R15, mixed is fine.
 - Pass 5: animation, army, TV shutoff, sound player, frame rate report.
 - Pass 6: real players as targets. The server picks, freezes and kills them.
+- Pass 7: visual polish of every effect. Numbers are in Config.VFX. The white flash moved from 10.9 to 11.0, so the inward pull (10.9 to 11.0) shows. Checked in a simulator, not yet in real Studio.
 
 Passes 3 to 6 pass simulated tests, but nobody has reported on them in real Studio yet.
 
@@ -41,9 +42,10 @@ Paths on the left are inside `override/src`. On the right is where the installer
 | Override/Snapshot.luau | ReplicatedStorage/Override/Snapshot | Remembers and restores settings |
 | Override/Strokes.luau | ReplicatedStorage/Override/Strokes | Key press times for hands and clicks |
 | Override/FrameRate.luau | ReplicatedStorage/Override/FrameRate | Prints FPS after each run |
-| Override/Ease, Make, Draw, Flare, Glitch, Bolt (.luau) | ReplicatedStorage/Override | Small helpers: easing, parts, screen drawing, flares, glitch bars, lightning |
+| Override/Ease, Make, Draw, Flare, Glow, Ring, Glitch, Bolt (.luau) | ReplicatedStorage/Override | Small helpers: easing, parts, screen drawing, flares, glitch bars, lightning |
 | Override/Tracks/World.luau | ReplicatedStorage/Override/Tracks/World | Room, floor, lights, bloom |
 | Override/Tracks/CodeRain.luau | same folder/CodeRain | Falling characters |
+| Override/Tracks/Motes.luau | same folder/Motes | Specks close to the camera |
 | Override/Tracks/Terminals.luau | same folder/Terminals | Keyboard, screens, typing |
 | Override/Tracks/Traces.luau | same folder/Traces | Energy lines, sparks, speed lines |
 | Override/Tracks/Rigs.luau | same folder/Rigs | Targets: takeover, lift, collapse, army |
@@ -84,6 +86,7 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - Look: colors, light, glow. Quality: "Auto", "High" or "Low".
 - Targets, Skull, SetOrigin: where things stand.
 - Typing, Impacts, Flashes, ScreenGlitches: the smaller timed effects.
+- VFX: sizes, brightness and speed of each effect, grouped by effect.
 - Sounds and Images: asset IDs. Cues: when each sound plays and how loud.
 - Debug: ShowReadout, TimeScale (0.25 is slow motion), StartAt (8.4 jumps to the skull), TestAlone, TestTargets. TimeScale and StartAt also move the kill, so set them back to 1 and 0 before publishing.
 
@@ -112,6 +115,8 @@ None supplied yet, so every slot is blank and the scene is silent. No IDs were i
 | Sounds.Explosion | big hit | 11.0 |
 | Sounds.PoseHit | big hit | 13.7 |
 | Sounds.PowerDown | old TV switching off | 15.3 |
+| Images.SoftGlow | optional 256x256 soft round dot, white on transparent | all scene |
+| Images.SoftStreak | optional 256x64 soft line, white on transparent | beams |
 | Images.GrinFace | grinning face, only for classic heads | 10.4 |
 
 No textures, meshes or animations are needed: they are all made in code.

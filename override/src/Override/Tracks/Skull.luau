@@ -8,12 +8,15 @@ local Workspace = game:GetService("Workspace")
 local Config = require(script.Parent.Parent.Config)
 local Ease = require(script.Parent.Parent.Ease)
 local Flare = require(script.Parent.Parent.Flare)
+local Glow = require(script.Parent.Parent.Glow)
 local Make = require(script.Parent.Parent.Make)
 local Stage = require(script.Parent.Parent.Stage)
 
 local Skull = {}
 
 local beats = Config.Beats
+local vfx = Config.VFX.Skull
+local BOOM = beats.Explosion + Config.VFX.Explosion.PullTime
 local HEIGHT = Config.Skull.Height
 local PIXELS = 40
 local LEAN = math.rad(13) -- tips the face down toward the camera
@@ -23,10 +26,10 @@ local EYE = { x = 4.6, v = 0.47 }
 -- Half-width of the skull (studs) from the top (0) to the chin (1)
 local OUTLINE = {
 	{ 0, 3 }, { 0.04, 6 }, { 0.1, 8.5 }, { 0.2, 10.4 }, { 0.32, 11 }, { 0.44, 10.5 },
-	{ 0.55, 10.5 }, { 0.62, 9.6 }, { 0.7, 8.3 }, { 0.8, 7.5 }, { 0.9, 6.3 }, { 1, 4.2 },
+	{ 0.55, 10.8 }, { 0.62, 10.2 }, { 0.7, 9.2 }, { 0.8, 8.5 }, { 0.9, 7 }, { 1, 4.4 },
 }
 
-type Piece = { position: Vector3, rotation: CFrame, slice: number, fling: Vector3 }
+type Piece = { position: Vector3, rotation: CFrame, slice: number, fling: Vector3, gui: SurfaceGui? }
 
 local folder: Folder? = nil
 local parts: { BasePart } = {}
@@ -36,8 +39,13 @@ local cores: { BasePart } = {}
 local sliceCount = 0
 local slide: { number } = {}
 local shownSlice: { boolean } = {}
+local glowOf: { number } = {} -- brightness of each slice, 1 is normal
+local lastGlow: { number } = {}
 local eyes: { any } = {}
+local rays: { any } = {}
+local floorGlow: any
 local lamp: Part
+local lampLight: PointLight
 local away: CFrame
 local lastTick = -1
 local random = Random.new(71)
@@ -58,12 +66,18 @@ local function shade(x: number, v: number): number
 
 	-- Eye sockets, slanted down toward the nose
 	local ex = (side - EYE.x) / 3.5
-	local ey = (v - EYE.v + (side - EYE.x) * 0.012) / 0.075
+	local ey = (v - EYE.v + (side - EYE.x) * 0.017) / 0.078
 	local eye = ex * ex + ey * ey
 	if eye < 1 then
 		return 0
-	elseif eye < 1.5 then
-		return if ey < 0 then 1 else 0.75 -- heavy brow
+	elseif eye < 1.75 and ey < 0 then
+		return 1 -- heavy brow
+	elseif eye < 1.25 then
+		return 0.5
+	end
+	-- A dark crease above the brow makes it stand out
+	if eye < 2.3 and ey < 0 then
+		return 0.12
 	end
 
 	-- Nose: a wedge, wider at the bottom
@@ -78,26 +92,27 @@ local function shade(x: number, v: number): number
 
 	-- Grin: two rows of teeth that curve up at the corners
 	local g = v + side * side * 0.0013
-	if side < 7.2 and g > 0.715 and g < 0.895 then
-		if g > 0.795 and g < 0.815 then
+	if side < 8.3 and g > 0.7 and g < 0.91 then
+		-- Dark around the teeth and between the two rows
+		if g < 0.715 or g > 0.895 or side > 7.8 or (g > 0.793 and g < 0.822) then
 			return 0
 		end
-		return if side % 1.25 < 0.25 then 0.08 else 1
+		return if side % 1.35 < 0.3 then 0 else 1
 	end
 
 	-- Hollow cheeks
-	local cx, cy = (side - 7.6) / 2, (v - 0.69) / 0.055
+	local cx, cy = (side - 8.3) / 1.6, (v - 0.665) / 0.04
 	if cx * cx + cy * cy < 1 then
 		return 0.1
 	end
 
-	-- Plain bone: brighter toward the middle and the cheekbones, darker at the rim
-	local rim = side / halfWidth(v)
-	local bone = 0.62 - rim * rim * 0.32
+	-- Plain bone: even and dim, with bright cheekbones and a bright rim
+	local rim = math.max(side / halfWidth(v), 1 - v / 0.1)
+	local bone = vfx.Bone + vfx.Rim * math.clamp(rim, 0, 1) ^ 7
 	if v > 0.53 and v < 0.62 and side > 4 then
 		bone += 0.3
 	end
-	return bone
+	return math.min(bone, 1)
 end
 
 local function rowText(columns: number, x1: number, x2: number, v: number): (string, number)
@@ -113,12 +128,13 @@ local function rowText(columns: number, x1: number, x2: number, v: number): (str
 	return table.concat(text), total / columns
 end
 
-local function add(part: BasePart, position: Vector3, rotation: CFrame, slice: number)
+local function add(part: BasePart, position: Vector3, rotation: CFrame, slice: number, gui: SurfaceGui?)
 	table.insert(parts, part)
 	table.insert(pieces, {
 		position = position,
 		rotation = rotation,
 		slice = slice,
+		gui = gui,
 		fling = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.6, 1), random:NextNumber(0, 1)) * 40,
 	})
 end
@@ -176,7 +192,7 @@ function Skull.prepare(low: boolean)
 				gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 				gui.PixelsPerStud = PIXELS
 				gui.LightInfluence = 0
-				gui.Brightness = 1.5
+				gui.Brightness = 0
 				gui.Parent = panel
 				for row, text in lines do
 					local label = Instance.new("TextLabel")
@@ -193,12 +209,15 @@ function Skull.prepare(low: boolean)
 				panel.Parent = created
 				local middle = (a + b) / 2
 				local outward = Vector3.new(-(b - a).Z, 0, (b - a).X).Unit
-				add(panel, middle, CFrame.lookAt(Vector3.zero, outward), slice)
+				add(panel, middle, CFrame.lookAt(Vector3.zero, outward), slice, gui)
 			end
 		end
 	end
 
 	eyes = { Flare.new(created, true), Flare.new(created, true) }
+	-- One long thin ray through each eye
+	rays = { Flare.ray(created, 9), Flare.ray(created, -5) }
+	floorGlow = Glow.floor(created, false, not low)
 	lamp = Make.part("SkullLight", Vector3.new(0.05, 0.05, 0.05), Color3.new(0, 0, 0))
 	lamp.Transparency = 1
 	local glow = Instance.new("PointLight")
@@ -207,12 +226,14 @@ function Skull.prepare(low: boolean)
 	glow.Range = 45
 	glow.Shadows = false
 	glow.Parent = lamp
+	lampLight = glow
 	lamp.Parent = created
 end
 
 function Skull.open(ctx: any)
 	Skull.prepare(ctx.low)
 	lastTick = -1
+	table.clear(lastGlow)
 end
 
 -- Where the skull's middle is, facing the hero
@@ -229,7 +250,7 @@ local function updateSlices(t: number)
 	for _, start in Config.Skull.Glitches do
 		local age = t - start
 		if age >= 0 and age < 0.28 then
-			burst = 1 - age / 0.28
+			burst = 1 - Ease.inQuad(age / 0.28)
 		end
 	end
 	local tick = math.floor(t * 18)
@@ -240,6 +261,8 @@ local function updateSlices(t: number)
 		local start = beats.SkullForms + (slice - 1) * spacing
 		shownSlice[slice] = t >= start
 		local arriving = 1 - Ease.outCubic(Ease.span(t, start, start + 0.18))
+		-- Fades in, shines as it lands, then settles
+		glowOf[slice] = Ease.outCubic(Ease.span(t, start, start + 0.08)) + 1.4 * Ease.pulse(t - start, 0.07, 0.3) + burst * 0.35
 		if burst > 0 then
 			if jump then
 				if slice == 1 or random:NextNumber() < 0.45 then
@@ -248,7 +271,7 @@ local function updateSlices(t: number)
 				slide[slice] = band * burst
 			end
 		elseif arriving > 0 then
-			slide[slice] = arriving * (if slice % 2 == 0 then 16 else -16)
+			slide[slice] = arriving * (if slice % 2 == 0 then 7 else -7)
 		else
 			-- A slight ragged offset at rest, always moving a little
 			slide[slice] = math.noise(slice * 0.83, t * 0.6, 3) * 0.35
@@ -261,16 +284,17 @@ function Skull.update(_ctx: any, t: number)
 	local active = t >= beats.SkullForms and t < gone
 	Stage.show(folder :: Folder, active)
 	if not active then
-		eyes[1]:hide()
-		eyes[2]:hide()
+		Skull.close()
 		return
 	end
 	updateSlices(t)
 
 	-- Swelling pushes the pieces apart, so light leaks out through the cracks.
 	local swell = Ease.inQuad(Ease.span(t, beats.SkullSwell, beats.Snap))
-	local scale = 1 + 0.14 * swell
-	local coreColor = Color3.new(0, 0, 0):Lerp(Config.Look.Green, swell * 0.8)
+	-- Just before the blast it is sucked inward.
+	local pull = Ease.inQuad(Ease.span(t, beats.Explosion, BOOM))
+	local scale = (1 + 0.14 * swell) * (1 - Config.VFX.Explosion.PullAmount * pull)
+	local coreColor = Color3.new(0, 0, 0):Lerp(Config.Look.Green, swell * 0.4)
 	for _, core in cores do
 		if core.Color ~= coreColor then
 			core.Color = coreColor
@@ -278,8 +302,23 @@ function Skull.update(_ctx: any, t: number)
 	end
 
 	local base = Skull.frame()
-	local blast = math.max(t - beats.Explosion, 0)
+	local blast = math.max(t - BOOM, 0)
+	local dim = 1 - Ease.span(blast, 0, gone - BOOM)
 	for index, piece in pieces do
+		-- The black blocks go first, so they never cover the blast.
+		if blast > 0 and not piece.gui then
+			frames[index] = away
+			continue
+		end
+		local gui = piece.gui
+		if gui then
+			local glow = math.floor(glowOf[piece.slice] * (1 + swell * 0.5) * dim * 20 + 0.5) / 20
+			if glow ~= lastGlow[index] then
+				lastGlow[index] = glow
+				gui.Brightness = vfx.TextGlow * glow
+				Make.fade(parts[index] :: BasePart, 1 - glow)
+			end
+		end
 		if shownSlice[piece.slice] then
 			local position = piece.position * scale + Vector3.new(slide[piece.slice], 0, 0)
 			local rotation = piece.rotation
@@ -297,20 +336,39 @@ function Skull.update(_ctx: any, t: number)
 	-- Star eyes: ignite big with the impact, settle, then flare again before the cut
 	local age = t - Config.Skull.EyesAt
 	local size = 0
+	local lit = 0
 	if age >= 0 and blast == 0 then
-		size = 7 * Ease.outCubic(math.min(age / 0.08, 1)) + 13 * math.exp(-age * 7) + math.sin(t * 5) * 0.4 + swell * 5
+		lit = Ease.outCubic(math.min(age / 0.08, 1)) * (1 - pull)
+		size = lit * (vfx.EyeSize + 11 * math.exp(-age * 7) + math.sin(t * 5) * 0.3 + swell * 4)
 	end
+	local shine = 1 + 1.2 * math.exp(-math.max(age, 0) * 6)
 	local y = (0.5 - EYE.v) * HEIGHT * scale
 	for side, eye in eyes do
 		local x = EYE.x * (if side == 1 then -1 else 1) * scale
-		eye:set(base * Vector3.new(x + (slide[math.ceil(EYE.v * sliceCount)] or 0), y, 9 * scale), size, size)
+		local spot = base * Vector3.new(x + (slide[math.ceil(EYE.v * sliceCount)] or 0), y, 9 * scale)
+		eye:set(spot, size, size)
+		local length = lit * vfx.RaySize * shine * 0.6
+		rays[side]:set(spot, length, length)
 	end
 	lamp.CFrame = if size > 0 then base * CFrame.new(0, -4, 16) else away
+	lampLight.Brightness = 3 * lit * shine
+	-- Green light pools on the floor as it builds, and brightens when the eyes open.
+	local built = Ease.inOut(Ease.span(t, beats.SkullForms, beats.SkullAwakens))
+	local under = Config.Skull.Center
+	floorGlow:set(
+		Stage.origin() * Vector3.new(under.X, 0.13, under.Z + 9),
+		44,
+		vfx.FloorGlow * (0.45 * built + 0.4 * lit * shine) * dim * (1 - pull)
+	)
 end
 
 function Skull.close()
-	for _, eye in eyes do
+	for side, eye in eyes do
 		eye:hide()
+		rays[side]:hide()
+	end
+	if floorGlow then
+		floorGlow:hide()
 	end
 end
 

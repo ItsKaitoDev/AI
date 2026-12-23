@@ -19,6 +19,7 @@ export type Actor = {
 
 -- An actor that can be taken over
 export type Rig = Actor & {
+	parts: { BasePart }, -- everything that shows, for fading the whole body
 	limbs: { BasePart }, -- body parts except the head
 	eyes: { BasePart }, -- glowing, hidden until hacked
 	emblem: SurfaceGui,
@@ -214,10 +215,17 @@ function Actor.rig(character: Model, name: string): Rig
 	outline.FillColor = Config.Look.Green
 	outline.FillTransparency = 1
 	outline.OutlineColor = Config.Look.Green
+	outline.OutlineTransparency = 0
 	outline.DepthMode = Enum.HighlightDepthMode.Occluded
 	outline.Enabled = false
 	outline.Parent = model
 	rig.outline = outline
+	rig.parts = {}
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			table.insert(rig.parts, item)
+		end
+	end
 	return rig
 end
 

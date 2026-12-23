@@ -17,6 +17,7 @@ local readout: TextLabel
 local blocks: { Frame } = {}
 local blockTick = -1
 local edges: { Frame } = {} -- green lines at the top, middle and bottom of the shrinking picture
+local glows: { Frame } = {} -- soft light around each of those lines
 local spot: Frame -- white point on the middle line
 local scraps: { Frame } = {} -- green pieces left on the black
 local random = Random.new(23)
@@ -71,6 +72,20 @@ function Overlay.open(): ScreenGui
 			edge.AnchorPoint = Vector2.new(0.5, 0.5)
 			edge.Parent = created
 			edges[index] = edge
+			local glow = fill("EdgeGlow", Config.Look.Green, 4)
+			glow.AnchorPoint = Vector2.new(0.5, 0.5)
+			local gradient = Instance.new("UIGradient")
+			gradient.Rotation = 90 -- fades up and down
+			gradient.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.35, 0.85),
+				NumberSequenceKeypoint.new(0.5, 0.35),
+				NumberSequenceKeypoint.new(0.65, 0.85),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			gradient.Parent = glow
+			glow.Parent = created
+			glows[index] = glow
 		end
 		spot = fill("Spot", Color3.new(1, 1, 1), 5)
 		spot.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -124,7 +139,8 @@ end
 local function updateShutoff(t: number)
 	local start, finish = Config.Beats.Shutoff, Config.Duration
 	local band = Ease.outCubic(Ease.span(t, start, start + 0.07)) * 0.72
-	local closed = band + (1 - band) * Ease.span(t, start + 0.13, start + 0.19)
+	-- Holds for a moment, then snaps shut faster and faster.
+	local closed = band + (1 - band) * Ease.inQuad(Ease.span(t, start + 0.12, start + 0.19))
 	topBar.Size = UDim2.fromScale(1, closed / 2)
 	bottomBar.Size = UDim2.fromScale(1, closed / 2)
 
@@ -136,10 +152,18 @@ local function updateShutoff(t: number)
 		if edge.Visible then
 			local side = index - 2
 			edge.Position = UDim2.fromScale(0.5, 0.5 + side * half)
-			edge.Size = UDim2.fromScale(width, if side == 0 then 0.006 else 0.0035)
+			-- The middle line swells as the picture slams into it.
+			local slam = Ease.pulse(t - start - 0.17, 0.02, 0.14)
+			edge.Size = UDim2.fromScale(width, if side == 0 then 0.005 + 0.008 * slam else 0.003)
+			glows[index].Position = edge.Position
+			glows[index].Size = UDim2.fromScale(width, Config.VFX.Shutoff.LineGlow * (if side == 0 then 1 + slam else 0.6))
 		end
+		glows[index].Visible = edge.Visible
 	end
-	spot.Visible = active and width > 0
+	-- What is left is a bright point that shrinks away.
+	local left = 1 - Ease.inQuad(Ease.span(t, start + 0.22, finish - 0.02))
+	spot.Visible = active and left > 0
+	spot.Size = UDim2.fromScale(0.01 * left, 0.028 * left)
 	for index, scrap in scraps do
 		scrap.Visible = active and t < start + 0.12 + index * 0.007
 	end

@@ -7,13 +7,18 @@ local Draw = require(script.Parent.Parent.Draw)
 local Ease = require(script.Parent.Parent.Ease)
 local Flare = require(script.Parent.Parent.Flare)
 local Glitch = require(script.Parent.Parent.Glitch)
+local Glow = require(script.Parent.Parent.Glow)
 local Make = require(script.Parent.Parent.Make)
 local Pose = require(script.Parent.Parent.Pose)
+local Ring = require(script.Parent.Parent.Ring)
 local Stage = require(script.Parent.Parent.Stage)
 
 local Rigs = {}
 
 local beats = Config.Beats
+local vfx = Config.VFX.Takeover
+local BRACKET_GLOW = 1.7
+local BODY_GONE = 0.3 -- seconds into COLLAPSE
 -- Where the army stands, in studs from the middle, for each number of targets.
 -- Small armies skip the middle, because you would hide whoever stands there.
 local ARMY_PLACES = { { -4 }, { -4, 8 }, { -8, -4, 8 }, { -8, -4, 4, 8 }, { -8, -4, 0, 4, 8 } }
@@ -25,6 +30,13 @@ type Effect = {
 	bracket: BillboardGui,
 	bracketPart: Part,
 	bar: Part,
+	trail: BillboardGui, -- soft light above the scan bar
+	floor: any,
+	pulse: any,
+	lamp: Part,
+	light: PointLight,
+	eyes: any,
+	hidden: number, -- how faded the body is now
 	flare: any,
 	glitch: any,
 	shells: { Part }, -- one glowing cover per limb
@@ -39,7 +51,7 @@ local function makeBracket(parent: Instance): (Part, BillboardGui)
 	part.Transparency = 1
 	local gui = Instance.new("BillboardGui")
 	gui.LightInfluence = 0
-	gui.Brightness = 2.5
+	gui.Brightness = BRACKET_GLOW
 	gui.Enabled = false
 	gui.Parent = part
 	part.Parent = parent
@@ -75,7 +87,35 @@ function Rigs.prepare(low: boolean)
 	folder = created
 	for index = 1, Config.Targets.Most do
 		local part, gui = makeBracket(created)
-		local bar = Make.part("ScanBar", Vector3.new(4.2, 0.1, 1.7), Config.Look.Hot, Enum.Material.Neon)
+		local bar = Make.part("ScanBar", Vector3.new(3.9, 0.05, 0.12), Config.Look.Hot, Enum.Material.Neon)
+		local trail = Instance.new("BillboardGui")
+		trail.LightInfluence = 0
+		trail.Brightness = 2
+		trail.Size = UDim2.fromScale(3.6, vfx.BarGlow)
+		trail.Enabled = false
+		local fog = Instance.new("Frame")
+		fog.Size = UDim2.fromScale(1, 0.5)
+		fog.BackgroundColor3 = Config.Look.Green
+		fog.BorderSizePixel = 0
+		local fade = Instance.new("UIGradient")
+		fade.Rotation = 90
+		fade.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.6, 0.8),
+			NumberSequenceKeypoint.new(1, 0.25),
+		})
+		fade.Parent = fog
+		fog.Parent = trail
+		trail.Parent = bar
+		local lamp = Make.part("HitLight", Vector3.new(0.05, 0.05, 0.05), Color3.new(0, 0, 0))
+		lamp.Transparency = 1
+		local light = Instance.new("PointLight")
+		light.Color = Config.Look.Green
+		light.Brightness = 0
+		light.Range = 11
+		light.Shadows = false
+		light.Parent = lamp
+		lamp.Parent = created
 		local shells = {}
 		for i = 1, MOST_LIMBS do
 			shells[i] = Make.part("Shell", Vector3.one, Config.Look.Green, Enum.Material.Neon)
@@ -85,7 +125,14 @@ function Rigs.prepare(low: boolean)
 			bracketPart = part,
 			bar = bar,
 			flare = Flare.new(created),
-			glitch = Glitch.new(created, if low then 12 else 32, 2.6),
+			glitch = Glitch.new(created, if low then 18 else 64, 2.8, vfx.SliceThickness),
+			trail = trail,
+			floor = Glow.floor(created, false, not low),
+			pulse = Ring.new(created, vfx.PulseSize + 1, Config.Look.Green),
+			lamp = lamp,
+			light = light,
+			eyes = Glow.point(created, true, false),
+			hidden = 0,
 			shells = shells,
 		}
 	end
@@ -96,6 +143,7 @@ function Rigs.open(ctx: any)
 	(folder :: Folder).Parent = ctx.folder
 	for _, effect in effects do
 		effect.stage = 0
+		effect.hidden = 0
 	end
 end
 
@@ -144,16 +192,36 @@ local function setStage(rig: Actor.Rig, effect: Effect, stage: number)
 	end
 end
 
+local function fadeBody(rig: Actor.Rig, effect: Effect, hidden: number)
+	local step = math.floor(hidden * 10 + 0.5) / 10
+	if step ~= effect.hidden then
+		effect.hidden = step
+		for _, part in rig.parts do
+			part.LocalTransparencyModifier = step
+		end
+		rig.emblem.Enabled = step < 0.5 and effect.stage == 2
+	end
+end
+
+local function hideEffects(effect: Effect)
+	effect.glitch:hide()
+	effect.flare:hide()
+	effect.floor:hide()
+	effect.pulse:hide()
+	effect.eyes:hide()
+	effect.bracket.Enabled = false
+	effect.trail.Enabled = false
+	effect.light.Brightness = 0
+end
+
 local function updateRig(rig: Actor.Rig, effect: Effect, index: number, t: number)
 	local origin = Stage.origin()
 	local feet = Rigs.position(index, t)
 	-- In COLLAPSE the body gives way to flying slices.
 	local tearing = t >= beats.Collapse and t < beats.SkullForms
-	Stage.show(rig.model, feet ~= nil and not (tearing and t >= beats.Collapse + 0.35))
+	Stage.show(rig.model, feet ~= nil and not (tearing and t >= beats.Collapse + BODY_GONE + 0.05))
 	if not feet then
-		effect.glitch:hide()
-		effect.flare:hide()
-		effect.bracket.Enabled = false
+		hideEffects(effect)
 		rig.outline.Enabled = false
 		return
 	end
@@ -189,22 +257,27 @@ local function updateRig(rig: Actor.Rig, effect: Effect, index: number, t: numbe
 	Stage.place(rig, feet * shove)
 
 	-- Scan bar sweeps from head to feet; everything above it has been converted.
-	local scan = Ease.span(age, SCAN_START, SCAN_END)
+	fadeBody(rig, effect, if tearing then Ease.inOut(Ease.span(t, beats.Collapse + 0.04, beats.Collapse + BODY_GONE)) else 0)
+	local scan = Ease.inOut(Ease.span(age, SCAN_START, SCAN_END))
 	local scanning = scan > 0 and scan < 1
 	local tall = rig.scale
 	local middle = origin * feet * CFrame.new(0, 2.6 * tall, 0)
 	local barY = (5.3 - scan * 5.4) * tall
 	Stage.show(effect.bar, scanning)
+	effect.trail.Enabled = scanning
 	if scanning then
-		effect.bar.CFrame = origin * feet * CFrame.new(0, barY, 0)
-		effect.flare:set(effect.bar.Position, 13, 0.7)
+		effect.bar.CFrame = origin * feet * CFrame.new(0, barY, -0.75)
+		effect.flare:set(effect.bar.Position, 12, 0.4)
 	else
 		effect.flare:hide()
 	end
 	setStage(rig, effect, if scan >= 1 then 2 elseif scan > 0.18 then 1 else 0)
-	local shellColor = Config.Look.Green:Lerp(Config.Look.HackedBody, Ease.span(scan, 0.35, 1) * 0.85)
+	-- A see-through green body follows the bar down, then melts away.
+	local melt = Ease.span(age, SCAN_END, SCAN_END + vfx.BodyFade)
+	local covering = age > 0 and melt < 1
+	local clear = vfx.BodyClear + (1 - vfx.BodyClear) * Ease.outCubic(melt)
 	for limb, shell in effect.shells do
-		local body = if scanning then rig.limbs[limb] else nil
+		local body = if covering then rig.limbs[limb] else nil
 		if not body then
 			Stage.show(shell, false)
 			continue
@@ -217,26 +290,48 @@ local function updateRig(rig: Actor.Rig, effect: Effect, index: number, t: numbe
 		if shown then
 			shell.Size = Vector3.new(size.X + 0.05, size.Y * covered, size.Z + 0.05)
 			shell.CFrame = body.CFrame * CFrame.new(0, size.Y * (1 - covered) / 2, 0)
-			shell.Color = shellColor
+			Make.fade(shell, clear)
 		end
 	end
 
-	-- Green outline once converted, with a solid flash of green on arrival in the army
+	-- Outline: white-hot as the body is taken or arrives, then a thin steady green
+	local heat = math.max(1 - math.max(age - SCAN_END, 0) / 0.4, 1 - arrival / 0.5, 0) ^ 2
+	local arriving = Ease.outCubic(Ease.span(arrival, 0, Config.VFX.Army.ArriveFade))
 	rig.outline.Enabled = scan >= 1
-	rig.outline.FillTransparency = if arrival < 0.45 then 0.15 + 0.85 * arrival / 0.45 else 1
+	rig.outline.OutlineColor = Config.Look.Green:Lerp(Config.Look.Hot, heat)
+	rig.outline.OutlineTransparency = effect.hidden
+	rig.outline.FillTransparency = if arrival < math.huge then 0.1 + 0.9 * arriving else 1
 
-	effect.glitch:draw(middle, Vector3.new(6, 5.6 * tall, 2.4), if tearing then 1 else math.min(shock * 1.3, 1), t + index * 0.013)
+	-- Each hit lights the body and the floor, and sends out a ring.
+	local ground = feet.Position * Vector3.new(1, 0, 1)
+	local since = if t >= beats.Army then arrival else age
+	local hit = Ease.pulse(since, 0.05, 0.5)
+	local steady = if t >= beats.Army then 0.85 * arriving elseif scan >= 1 then 0.3 * (1 - Ease.span(t, beats.Collapse, beats.Collapse + 0.4)) else 0
+	effect.light.Brightness = vfx.HitLight * hit
+	effect.lamp.CFrame = origin * feet * CFrame.new(0, 3 * tall, -2.5)
+	local spread = if t >= beats.Army then Config.VFX.Army.FloorGlow else vfx.FloorGlow
+	effect.floor:set(origin * (ground + Vector3.new(0, 0.14, 0)), spread * (0.8 + 0.4 * hit), math.max(hit, steady))
+	local run = Ease.outCubic(Ease.span(since, 0, 0.5))
+	effect.pulse:set(ground + Vector3.new(0, 0.18, 0), vfx.PulseSize * run, 0.05 + 0.22 * (1 - run), if since > 0 then (1 - run) ^ 0.7 else 0)
+
+	-- Eyes glow brightest in the army, and swell gently one after another.
+	local eye = (rig.eyes[1].Position + rig.eyes[2].Position) / 2
+	local toward = feet.LookVector * 0.35
+	local breathe = 0.85 + 0.15 * math.sin(t * 3 + index * 1.4)
+	local stare = if t >= beats.Army then arriving * breathe elseif scan >= 1 then 0.45 * (1 - effect.hidden) else 0
+	effect.eyes:set(eye + toward, Config.VFX.Army.EyeGlow * tall * 1.5, stare * 0.5, Config.VFX.Army.EyeGlow * tall * 0.8)
+
+	effect.glitch:draw(middle, Vector3.new(6, 5.4 * tall, 2.2), if tearing then 0.5 else math.min(shock * 1.1, 1), t + index * 0.013)
 
 	-- Targeting bracket snaps down onto the target, holds, and vanishes
-	local since = math.min(age, arrival)
-	if t >= beats.Army then
-		since = arrival
-	end
 	local framed = since > -0.12 and since < 0.4
 	effect.bracket.Enabled = framed
 	if framed then
 		local zoom = 1 + 0.8 * (1 - Ease.outCubic(Ease.span(since, -0.12, 0.06)))
 		effect.bracketPart.CFrame = middle
+		-- It fades by opening up again, instead of just switching off.
+		zoom += 0.25 * Ease.inQuad(Ease.span(since, 0.25, 0.4))
+		effect.bracket.Brightness = BRACKET_GLOW * Ease.span(since, -0.12, -0.02) * (1 - Ease.span(since, 0.24, 0.4))
 		effect.bracket.Size = UDim2.fromScale(5.4 * zoom * tall, 6.7 * zoom * tall)
 	end
 end
@@ -249,9 +344,7 @@ end
 
 function Rigs.close()
 	for _, effect in effects do
-		effect.glitch:hide()
-		effect.flare:hide()
-		effect.bracket.Enabled = false
+		hideEffects(effect)
 		effect.bar.Parent = nil
 		for _, shell in effect.shells do
 			shell.Parent = nil
