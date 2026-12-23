@@ -11,8 +11,9 @@ Everything is in this folder on GitHub: ItsKaitoDev/AI, branch claude/eloquent-b
 - Pass 4: tendrils, collapse, skull, explosion.
 - Character list: the cutscene takes 1 to 5 character models, R6 or R15, mixed is fine.
 - Pass 5: animation, army, TV shutoff, sound player, frame rate report.
+- Pass 6: real players as targets. The server picks, freezes and kills them.
 
-Passes 3, 4, 5 and the character list pass simulated tests, but nobody has reported on them in real Studio yet.
+Passes 3 to 6 pass simulated tests, but nobody has reported on them in real Studio yet.
 
 ## Installing
 
@@ -26,14 +27,14 @@ Paths on the left are inside `override/src`. On the right is where the installer
 
 | File | In Studio | Job |
 | --- | --- | --- |
-| Server/OverrideServer.server.luau | ServerScriptService/OverrideServer | Checks activation and cooldown, holds you still, always lets go |
+| Server/OverrideServer.server.luau | ServerScriptService/OverrideServer | Checks activation and cooldown, picks, freezes and kills targets, always lets everyone go |
 | Client/OverrideClient.client.luau | StarterPlayer/StarterPlayerScripts/OverrideClient | Pill, V key, starts the scene |
 | Override/Config.luau | ReplicatedStorage/Override/Config | Every number and asset ID |
 | Override/Director.luau | ReplicatedStorage/Override/Director | Master clock, start, stop, restore |
 | Override/Stage.luau | ReplicatedStorage/Override/Stage | The set, who is in it, where they stand |
 | Override/Actor.luau | ReplicatedStorage/Override/Actor | Copies any R6 or R15 character, adds the hacked look |
 | Override/Pose.luau | ReplicatedStorage/Override/Pose | One pose format for both rig types |
-| Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing |
+| Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing alone in Studio |
 | Override/Shots.luau | ReplicatedStorage/Override/Shots | Camera keyframes and shake |
 | Override/Overlay.luau | ReplicatedStorage/Override/Overlay | Black, flashes, screen glitches, TV shutoff, test readout |
 | Override/Snapshot.luau | ReplicatedStorage/Override/Snapshot | Remembers and restores settings |
@@ -64,14 +65,25 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - Everything the scene changes goes on an undo list. Finishing, dying, resetting or an error all run that list.
 - To add an effect: make a module in Tracks, add it to the list in Director and to the list in build.py.
 
+## How targeting and killing works
+
+- The server does all of it (OverrideServer). The client is only told which players were picked, and copies their avatars.
+- It picks the nearest living players in front of you: up to 5, within 60 studs, in a 120 degree cone. See Config.Targeting.
+- Skipped: seated players, players with a ForceField (just spawned) and players already in a scene.
+- Targets are anchored and their tools are put away until the explosion (10.9), then they die.
+- If you die, reset, leave or the scene breaks before the explosion, the targets are let go unharmed.
+- With nobody to hit, the pill says "No target" and no cooldown is used.
+- In Studio only, with nobody to hit, the scene plays on stand-ins (Config.Debug.TestAlone, TestTargets).
+
 ## How Config works
 
+- Targeting: range, angle and the moment of the kill.
 - Beats: when each part of the scene starts. TraceLaunch, TakeoverLength, ArmyFirst, ArmyLength and SnapAt fine-tune it. Shots.luau has its own times, so change both.
 - Look: colors, light, glow. Quality: "Auto", "High" or "Low".
 - Targets, Skull, SetOrigin: where things stand.
 - Typing, Impacts, Flashes, ScreenGlitches: the smaller timed effects.
 - Sounds and Images: asset IDs. Cues: when each sound plays and how loud.
-- Debug: ShowReadout (turn off before publishing), TimeScale (0.25 is slow motion), StartAt (8.4 jumps to the skull), TestTargets.
+- Debug: ShowReadout, TimeScale (0.25 is slow motion), StartAt (8.4 jumps to the skull), TestAlone, TestTargets. TimeScale and StartAt also move the kill, so set them back to 1 and 0 before publishing.
 
 ## Giving it real characters
 
@@ -80,7 +92,8 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - Takes any list of character models. It copies them and never changes the originals.
 - Models without a HumanoidRootPart, Head or Humanoid are skipped, and so is anything after the fifth.
 - Returns false if nobody usable is left. The callback runs once, after everything is restored.
-- Right now OverrideClient passes TestTargets.get(). Config.Debug.TestTargets takes "Dummy" or "Me" (a copy of your avatar).
+- OverrideClient passes the avatars of the players the server picked, or TestTargets.get() when testing alone.
+- Config.Debug.TestTargets takes "Dummy" or "Me" (a copy of your avatar).
 
 ## Asset IDs
 
@@ -109,11 +122,13 @@ No textures, meshes or animations are needed: they are all made in code.
 - Copying detailed avatars happens when V is pressed, so there may be a short hitch at the start.
 - The simulator used for testing is not in this repo. It was made in the chat session and is lost when that ends.
 - Only the player who pressed V sees the scene. To everyone else that player stands still.
+- Targets get no message about why they are frozen.
+- Teams are ignored, so teammates can be hit. Kills are not credited to anyone on a leaderboard.
 
 ## Left to do
 
 1. Test in real Studio: "Dummy" targets, then "Me", then a list of just one.
 2. Send the FPS line from Output. If it is low, reduce part counts (search for "if low then" in the Tracks).
 3. Fill in the sound IDs.
-4. Later, not started: real players as targets, and killing them. The server must choose the targets and do the killing. The client should only be told who they are.
+4. Test with 2 or more players in Studio (Test tab, local server with 2 players).
 5. Set Debug.ShowReadout to false before publishing.

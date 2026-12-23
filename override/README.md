@@ -1,6 +1,6 @@
 # OVERRIDE
 
-A 15.6-second cutscene ability for Roblox. All five passes are built. See `HANDOFF.md` for status, known problems and what is left.
+A 15.6-second cutscene ability for Roblox. All six passes are built. See `HANDOFF.md` for status, known problems and what is left.
 
 Install: open `install.luau`, copy everything, paste it into the Studio Command Bar and press Enter.
 Running it again replaces the previous version, including any edits you made to `Config` in Studio.
@@ -33,3 +33,4 @@ After changing anything in `src`, run `python3 build.py` to rebuild `install.lua
 - `Tracks/Sound`: plays the sounds
 
 The scene plays only on the screen of the player who activates it.
+The server picks up to five players in front of the activator, freezes them, and kills them at the explosion.

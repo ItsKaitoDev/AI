@@ -30,8 +30,9 @@ Everything is in this folder on GitHub: ItsKaitoDev/AI, branch claude/eloquent-b
 - Pass 4: tendrils, collapse, skull, explosion.
 - Character list: the cutscene takes 1 to 5 character models, R6 or R15, mixed is fine.
 - Pass 5: animation, army, TV shutoff, sound player, frame rate report.
+- Pass 6: real players as targets. The server picks, freezes and kills them.
 
-Passes 3, 4, 5 and the character list pass simulated tests, but nobody has reported on them in real Studio yet.
+Passes 3 to 6 pass simulated tests, but nobody has reported on them in real Studio yet.
 
 ## Installing
 
@@ -45,14 +46,14 @@ Paths on the left are inside `override/src`. On the right is where the installer
 
 | File | In Studio | Job |
 | --- | --- | --- |
-| Server/OverrideServer.server.luau | ServerScriptService/OverrideServer | Checks activation and cooldown, holds you still, always lets go |
+| Server/OverrideServer.server.luau | ServerScriptService/OverrideServer | Checks activation and cooldown, picks, freezes and kills targets, always lets everyone go |
 | Client/OverrideClient.client.luau | StarterPlayer/StarterPlayerScripts/OverrideClient | Pill, V key, starts the scene |
 | Override/Config.luau | ReplicatedStorage/Override/Config | Every number and asset ID |
 | Override/Director.luau | ReplicatedStorage/Override/Director | Master clock, start, stop, restore |
 | Override/Stage.luau | ReplicatedStorage/Override/Stage | The set, who is in it, where they stand |
 | Override/Actor.luau | ReplicatedStorage/Override/Actor | Copies any R6 or R15 character, adds the hacked look |
 | Override/Pose.luau | ReplicatedStorage/Override/Pose | One pose format for both rig types |
-| Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing |
+| Override/TestTargets.luau | ReplicatedStorage/Override/TestTargets | Stand-in targets for testing alone in Studio |
 | Override/Shots.luau | ReplicatedStorage/Override/Shots | Camera keyframes and shake |
 | Override/Overlay.luau | ReplicatedStorage/Override/Overlay | Black, flashes, screen glitches, TV shutoff, test readout |
 | Override/Snapshot.luau | ReplicatedStorage/Override/Snapshot | Remembers and restores settings |
@@ -83,14 +84,25 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - Everything the scene changes goes on an undo list. Finishing, dying, resetting or an error all run that list.
 - To add an effect: make a module in Tracks, add it to the list in Director and to the list in build.py.
 
+## How targeting and killing works
+
+- The server does all of it (OverrideServer). The client is only told which players were picked, and copies their avatars.
+- It picks the nearest living players in front of you: up to 5, within 60 studs, in a 120 degree cone. See Config.Targeting.
+- Skipped: seated players, players with a ForceField (just spawned) and players already in a scene.
+- Targets are anchored and their tools are put away until the explosion (10.9), then they die.
+- If you die, reset, leave or the scene breaks before the explosion, the targets are let go unharmed.
+- With nobody to hit, the pill says "No target" and no cooldown is used.
+- In Studio only, with nobody to hit, the scene plays on stand-ins (Config.Debug.TestAlone, TestTargets).
+
 ## How Config works
 
+- Targeting: range, angle and the moment of the kill.
 - Beats: when each part of the scene starts. TraceLaunch, TakeoverLength, ArmyFirst, ArmyLength and SnapAt fine-tune it. Shots.luau has its own times, so change both.
 - Look: colors, light, glow. Quality: "Auto", "High" or "Low".
 - Targets, Skull, SetOrigin: where things stand.
 - Typing, Impacts, Flashes, ScreenGlitches: the smaller timed effects.
 - Sounds and Images: asset IDs. Cues: when each sound plays and how loud.
-- Debug: ShowReadout (turn off before publishing), TimeScale (0.25 is slow motion), StartAt (8.4 jumps to the skull), TestTargets.
+- Debug: ShowReadout, TimeScale (0.25 is slow motion), StartAt (8.4 jumps to the skull), TestAlone, TestTargets. TimeScale and StartAt also move the kill, so set them back to 1 and 0 before publishing.
 
 ## Giving it real characters
 
@@ -99,7 +111,8 @@ Nothing goes in ServerStorage that the game needs: that module can be deleted.
 - Takes any list of character models. It copies them and never changes the originals.
 - Models without a HumanoidRootPart, Head or Humanoid are skipped, and so is anything after the fifth.
 - Returns false if nobody usable is left. The callback runs once, after everything is restored.
-- Right now OverrideClient passes TestTargets.get(). Config.Debug.TestTargets takes "Dummy" or "Me" (a copy of your avatar).
+- OverrideClient passes the avatars of the players the server picked, or TestTargets.get() when testing alone.
+- Config.Debug.TestTargets takes "Dummy" or "Me" (a copy of your avatar).
 
 ## Asset IDs
 
@@ -128,13 +141,15 @@ No textures, meshes or animations are needed: they are all made in code.
 - Copying detailed avatars happens when V is pressed, so there may be a short hitch at the start.
 - The simulator used for testing is not in this repo. It was made in the chat session and is lost when that ends.
 - Only the player who pressed V sees the scene. To everyone else that player stands still.
+- Targets get no message about why they are frozen.
+- Teams are ignored, so teammates can be hit. Kills are not credited to anyone on a leaderboard.
 
 ## Left to do
 
 1. Test in real Studio: "Dummy" targets, then "Me", then a list of just one.
 2. Send the FPS line from Output. If it is low, reduce part counts (search for "if low then" in the Tracks).
 3. Fill in the sound IDs.
-4. Later, not started: real players as targets, and killing them. The server must choose the targets and do the killing. The client should only be told who they are.
+4. Test with 2 or more players in Studio (Test tab, local server with 2 players).
 5. Set Debug.ShowReadout to false before publishing.
 ]=]
 ]==]
@@ -161,7 +176,10 @@ Config.Debug = {
 	ShowReadout = true, -- clock and shot name, top left
 	TimeScale = 1, -- 0.25 plays the whole scene in slow motion
 	StartAt = 0, -- jump straight to a moment, e.g. 8.4 for the skull
-	-- Who gets hacked while testing: 1 to 5 entries.
+	-- In Studio only: with nobody in front of you, play the scene on stand-ins.
+	-- A published game never does this.
+	TestAlone = true,
+	-- The stand-ins: 1 to 5 entries.
 	-- "Dummy" is a plain R6 dummy, "Me" is a copy of your own avatar.
 	TestTargets = { "Dummy", "Dummy", "Dummy", "Dummy", "Dummy" },
 }
@@ -231,6 +249,17 @@ Config.Beats = {
 	Pose = 13.7,
 	Shutoff = 15.3,
 }
+
+-- WHO GETS HIT ----------------------------------------------------------------
+-- The nearest living players in front of you, up to Config.Targets.Most.
+-- Players who are seated, just spawned (ForceField) or already in a scene are skipped.
+Config.Targeting = {
+	Range = 60, -- studs
+	Angle = 120, -- degrees: how wide "in front of you" is
+	KillAt = Config.Beats.Explosion, -- they are held still until this moment
+}
+
+-- FINE TIMING -----------------------------------------------------------------
 Config.TraceLaunch = 2.75 -- the energy lines leave your feet
 Config.TakeoverLength = 0.8 -- the hits are spread evenly over this long
 Config.ArmyFirst = 11.9 -- first target appears behind you
@@ -1137,8 +1166,7 @@ return Actor
 ]==])
 made.TestTargets = make("ModuleScript", "TestTargets", package, [==[
 --!strict
--- Stand-in targets for testing, chosen in Config.Debug.TestTargets.
--- Real targets will replace this: pass Director.play any list of 1 to 5 characters.
+-- Stand-in targets for testing alone in Studio, chosen in Config.Debug.TestTargets.
 
 local Players = game:GetService("Players")
 
@@ -4378,11 +4406,13 @@ return Tendrils
 ]==])
 made.OverrideServer = make("Script", "OverrideServer", nil, [==[
 --!strict
--- Decides who may activate, holds them still, and always lets them go again.
--- It creates no visuals.
+-- Decides who may activate and who gets hit, holds everyone still, kills the
+-- targets at the explosion, and always lets everyone else go again.
+-- It creates no visuals, and it never trusts a client about any of this.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local package = ReplicatedStorage:WaitForChild("Override")
 local Config = require(package:WaitForChild("Config")) :: any
@@ -4394,26 +4424,86 @@ activate.Name = "Activate"
 local finished = Instance.new("RemoteEvent")
 finished.Name = "Finished"
 
+type Body = { player: Player, character: Model, humanoid: Humanoid, root: BasePart }
+
 local readyAt: { [Player]: number } = {}
-local releases: { [Player]: () -> () } = {}
+local holds: { [Player]: () -> () } = {} -- everyone being held: activators and targets
+local scenes: { [Player]: { Body } } = {} -- activator -> targets still waiting to die
+
+-- The player's living body, or nil if there is nothing usable right now.
+local function bodyOf(player: Player): Body?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not humanoid or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	-- Holding a seated player would freeze the whole vehicle.
+	if humanoid.Health <= 0 or humanoid.SeatPart then
+		return nil
+	end
+	return { player = player, character = character, humanoid = humanoid, root = root }
+end
 
 local function release(player: Player)
-	local undo = releases[player]
+	local undo = holds[player]
 	if undo then
-		releases[player] = nil
+		holds[player] = nil
 		undo()
 	end
 end
 
-local function hold(player: Player, humanoid: Humanoid, root: BasePart)
+local function isTarget(player: Player): boolean
+	for _, targets in scenes do
+		for _, body in targets do
+			if body.player == player then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Ends the activator's part. Targets who are still waiting to die are spared.
+local function endScene(player: Player)
+	local targets = scenes[player]
+	if targets then
+		scenes[player] = nil
+		for _, body in targets do
+			release(body.player)
+		end
+	end
+	release(player)
+end
+
+local function hold(body: Body, disarm: boolean)
+	local player, humanoid, root = body.player, body.humanoid, body.root
 	local wasAnchored = root.Anchored
 	root.Anchored = true
 
-	local died = humanoid.Died:Connect(function()
-		release(player)
-	end)
+	local connections = {
+		humanoid.Died:Connect(function()
+			endScene(player)
+		end),
+	}
+	if disarm then
+		humanoid:UnequipTools()
+		table.insert(
+			connections,
+			body.character.ChildAdded:Connect(function(item)
+				if item:IsA("Tool") then
+					task.defer(function()
+						humanoid:UnequipTools()
+					end)
+				end
+			end)
+		)
+	end
+
 	local function undo()
-		died:Disconnect()
+		for _, connection in connections do
+			connection:Disconnect()
+		end
 		if root.Parent then
 			root.Anchored = wasAnchored
 			if not wasAnchored then
@@ -4423,52 +4513,116 @@ local function hold(player: Player, humanoid: Humanoid, root: BasePart)
 			end
 		end
 	end
-	releases[player] = undo
+	holds[player] = undo
 
 	task.delay(Config.Duration / Config.Debug.TimeScale + GRACE, function()
-		if releases[player] == undo then
+		if holds[player] == undo then
 			release(player)
 		end
 	end)
 end
 
--- Returns: allowed, seconds until the next activation is possible.
-activate.OnServerInvoke = function(player: Player): (boolean, number)
+-- The nearest living players in front of the activator
+local function findTargets(from: Body): { Body }
+	local rules = Config.Targeting
+	local view = from.root.CFrame
+	local ahead = view.LookVector * Vector3.new(1, 0, 1)
+	local narrowest = math.cos(math.rad(rules.Angle / 2))
+	local found: { { body: Body, distance: number } } = {}
+	for _, player in Players:GetPlayers() do
+		local body = if player ~= from.player and not holds[player] then bodyOf(player) else nil
+		-- A ForceField means the player has only just spawned.
+		if body and not body.character:FindFirstChildOfClass("ForceField") then
+			local offset = body.root.Position - view.Position
+			local flat = offset * Vector3.new(1, 0, 1)
+			local inFront = flat.Magnitude < 1
+				or ahead.Magnitude < 0.01
+				or flat.Unit:Dot(ahead.Unit) >= narrowest
+			if inFront and offset.Magnitude <= rules.Range then
+				table.insert(found, { body = body, distance = offset.Magnitude })
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		return a.distance < b.distance
+	end)
+	local targets = {}
+	for index = 1, math.min(#found, Config.Targets.Most) do
+		targets[index] = found[index].body
+	end
+	return targets
+end
+
+local function startScene(activator: Body, targets: { Body })
+	local player = activator.player
+	hold(activator, false)
+	for _, body in targets do
+		hold(body, true)
+	end
+	scenes[player] = targets
+
+	local untilKill = (Config.Targeting.KillAt - Config.Debug.StartAt) / Config.Debug.TimeScale
+	task.delay(math.max(untilKill, 0), function()
+		if scenes[player] ~= targets then
+			return -- the scene was cut short
+		end
+		scenes[player] = nil
+		for _, body in targets do
+			release(body.player)
+			-- Someone who died or respawned in the meantime has a different body by now.
+			if body.player.Character == body.character and body.humanoid.Health > 0 then
+				body.humanoid.Health = 0
+			end
+		end
+	end)
+end
+
+-- Returns: allowed, seconds until the next activation is possible, and then
+-- either the targets (empty when testing alone) or why it was refused.
+activate.OnServerInvoke = function(player: Player): (boolean, number, any)
 	local now = os.clock()
 	local remaining = (readyAt[player] or 0) - now
 	if remaining > 0 then
-		return false, remaining
+		return false, remaining, nil
 	end
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if releases[player] or not humanoid or not root or not root:IsA("BasePart") then
-		return false, 0
+	local body = bodyOf(player)
+	if holds[player] or not body then
+		return false, 0, nil
 	end
-	-- Holding a seated player would freeze the whole vehicle.
-	if humanoid.Health <= 0 or humanoid.SeatPart then
-		return false, 0
+	local targets = findTargets(body)
+	if #targets == 0 and not (Config.Debug.TestAlone and RunService:IsStudio()) then
+		return false, 0, "No target"
 	end
 
 	readyAt[player] = now + Config.Cooldown
-	hold(player, humanoid, root)
-	return true, Config.Cooldown
+	startScene(body, targets)
+	local players = {}
+	for index, target in targets do
+		players[index] = target.player
+	end
+	return true, Config.Cooldown, players
 end
 
-finished.OnServerEvent:Connect(release)
-
-Players.PlayerAdded:Connect(function(player)
-	player.CharacterRemoving:Connect(function()
+-- Only an activator can end a scene. A target asking to be let go is ignored.
+finished.OnServerEvent:Connect(function(player: Player)
+	if scenes[player] then
+		endScene(player)
+	elseif not isTarget(player) then
 		release(player)
-	end)
+	end
 end)
-for _, player in Players:GetPlayers() do
+
+local function watch(player: Player)
 	player.CharacterRemoving:Connect(function()
-		release(player)
+		endScene(player)
 	end)
+end
+Players.PlayerAdded:Connect(watch)
+for _, player in Players:GetPlayers() do
+	watch(player)
 end
 Players.PlayerRemoving:Connect(function(player)
-	release(player)
+	endScene(player)
 	readyAt[player] = nil
 end)
 
@@ -4523,6 +4677,7 @@ setReady(true)
 Director.prepare()
 
 local waiting = false
+local messageToken = 0
 local cooldownToken = 0
 
 local function startCooldown(seconds: number)
@@ -4536,12 +4691,38 @@ local function startCooldown(seconds: number)
 	end)
 end
 
+-- Shows a short message on the pill, then its normal text again.
+local function say(message: string)
+	messageToken += 1
+	local token = messageToken
+	pill.Text = message
+	task.delay(1.2, function()
+		if token == messageToken then
+			pill.Text = Config.PillText
+		end
+	end)
+end
+
+-- The characters to copy: the server's targets, or stand-ins when testing alone.
+local function charactersOf(players: { Player }): { Model }
+	if #players == 0 then
+		return TestTargets.get()
+	end
+	local characters = {}
+	for _, player in players do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	return characters
+end
+
 local function tryActivate()
 	if waiting or Director.isPlaying() then
 		return
 	end
 	waiting = true
-	local ok, allowed, seconds = pcall(function()
+	local ok, allowed, seconds, detail = pcall(function()
 		return activate:InvokeServer()
 	end)
 	waiting = false
@@ -4552,9 +4733,12 @@ local function tryActivate()
 		startCooldown(seconds)
 	end
 	if not allowed then
+		if detail then
+			say(detail)
+		end
 		return
 	end
-	local started = Director.play(TestTargets.get(), function()
+	local started = Director.play(charactersOf(detail), function()
 		finished:FireServer()
 	end)
 	if not started then
@@ -4573,4 +4757,4 @@ put(package, game:GetService("ReplicatedStorage"))
 put(make("ModuleScript", "OVERRIDE_Handoff", nil, HANDOFF), game:GetService("ServerStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 5 installed. Press Play, then V.")
+print("OVERRIDE pass 6 installed. Press Play, then V.")

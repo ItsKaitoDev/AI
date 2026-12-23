@@ -45,6 +45,7 @@ setReady(true)
 Director.prepare()
 
 local waiting = false
+local messageToken = 0
 local cooldownToken = 0
 
 local function startCooldown(seconds: number)
@@ -58,12 +59,38 @@ local function startCooldown(seconds: number)
 	end)
 end
 
+-- Shows a short message on the pill, then its normal text again.
+local function say(message: string)
+	messageToken += 1
+	local token = messageToken
+	pill.Text = message
+	task.delay(1.2, function()
+		if token == messageToken then
+			pill.Text = Config.PillText
+		end
+	end)
+end
+
+-- The characters to copy: the server's targets, or stand-ins when testing alone.
+local function charactersOf(players: { Player }): { Model }
+	if #players == 0 then
+		return TestTargets.get()
+	end
+	local characters = {}
+	for _, player in players do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	return characters
+end
+
 local function tryActivate()
 	if waiting or Director.isPlaying() then
 		return
 	end
 	waiting = true
-	local ok, allowed, seconds = pcall(function()
+	local ok, allowed, seconds, detail = pcall(function()
 		return activate:InvokeServer()
 	end)
 	waiting = false
@@ -74,9 +101,12 @@ local function tryActivate()
 		startCooldown(seconds)
 	end
 	if not allowed then
+		if detail then
+			say(detail)
+		end
 		return
 	end
-	local started = Director.play(TestTargets.get(), function()
+	local started = Director.play(charactersOf(detail), function()
 		finished:FireServer()
 	end)
 	if not started then

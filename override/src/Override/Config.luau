@@ -20,7 +20,10 @@ Config.Debug = {
 	ShowReadout = true, -- clock and shot name, top left
 	TimeScale = 1, -- 0.25 plays the whole scene in slow motion
 	StartAt = 0, -- jump straight to a moment, e.g. 8.4 for the skull
-	-- Who gets hacked while testing: 1 to 5 entries.
+	-- In Studio only: with nobody in front of you, play the scene on stand-ins.
+	-- A published game never does this.
+	TestAlone = true,
+	-- The stand-ins: 1 to 5 entries.
 	-- "Dummy" is a plain R6 dummy, "Me" is a copy of your own avatar.
 	TestTargets = { "Dummy", "Dummy", "Dummy", "Dummy", "Dummy" },
 }
@@ -90,6 +93,17 @@ Config.Beats = {
 	Pose = 13.7,
 	Shutoff = 15.3,
 }
+
+-- WHO GETS HIT ----------------------------------------------------------------
+-- The nearest living players in front of you, up to Config.Targets.Most.
+-- Players who are seated, just spawned (ForceField) or already in a scene are skipped.
+Config.Targeting = {
+	Range = 60, -- studs
+	Angle = 120, -- degrees: how wide "in front of you" is
+	KillAt = Config.Beats.Explosion, -- they are held still until this moment
+}
+
+-- FINE TIMING -----------------------------------------------------------------
 Config.TraceLaunch = 2.75 -- the energy lines leave your feet
 Config.TakeoverLength = 0.8 -- the hits are spread evenly over this long
 Config.ArmyFirst = 11.9 -- first target appears behind you

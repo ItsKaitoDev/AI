@@ -35,7 +35,7 @@ out.append("""put(package, game:GetService("ReplicatedStorage"))
 put(make("ModuleScript", "OVERRIDE_Handoff", nil, HANDOFF), game:GetService("ServerStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 5 installed. Press Play, then V.")
+print("OVERRIDE pass 6 installed. Press Play, then V.")
 """)
 # The notes go into ServerStorage too, as a module that returns them as text.
 handoff = (here / "HANDOFF.md").read_text()

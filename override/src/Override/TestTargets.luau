@@ -1,6 +1,5 @@
 --!strict
--- Stand-in targets for testing, chosen in Config.Debug.TestTargets.
--- Real targets will replace this: pass Director.play any list of 1 to 5 characters.
+-- Stand-in targets for testing alone in Studio, chosen in Config.Debug.TestTargets.
 
 local Players = game:GetService("Players")
 
