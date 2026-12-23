@@ -1,0 +1,39 @@
+"""Packs src/ into install.luau, one file to paste into the Studio Command Bar."""
+from pathlib import Path
+
+here = Path(__file__).parent
+modules = ["Config", "Ease", "Snapshot", "Shots", "Stage", "Overlay", "Director"]
+items = [("ModuleScript", m, "package", f"Override/{m}.luau") for m in modules]
+items += [
+    ("ModuleScript", "Blocking", "tracks", "Override/Tracks/Blocking.luau"),
+    ("Script", "OverrideServer", "nil", "Server/OverrideServer.server.luau"),
+    ("LocalScript", "OverrideClient", "nil", "Client/OverrideClient.client.luau"),
+]
+
+out = ["""-- OVERRIDE installer. Paste all of this into the Studio Command Bar and press Enter.
+local function make(class, name, parent, source)
+	local item = Instance.new(class)
+	item.Name = name
+	if source then item.Source = source end
+	item.Parent = parent
+	return item
+end
+local function put(item, parent)
+	local old = parent:FindFirstChild(item.Name)
+	if old then old:Destroy() end
+	item.Parent = parent
+end
+local package = make("Folder", "Override", nil)
+local tracks = make("Folder", "Tracks", package)
+local made = {}
+"""]
+for kind, name, parent, path in items:
+    source = (here / "src" / path).read_text()
+    assert "]==]" not in source
+    out.append(f'made.{name} = make("{kind}", "{name}", {parent}, [==[\n{source}]==])\n')
+out.append("""put(package, game:GetService("ReplicatedStorage"))
+put(made.OverrideServer, game:GetService("ServerScriptService"))
+put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
+print("OVERRIDE pass 1 installed. Press Play, then V.")
+""")
+(here / "install.luau").write_text("".join(out))
