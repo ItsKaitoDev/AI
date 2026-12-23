@@ -28,6 +28,8 @@ Config.Quality = "Auto" -- "Auto", "High" or "Low"
 
 Config.Look = {
 	Green = Color3.fromRGB(0, 255, 110),
+	Hot = Color3.fromRGB(210, 255, 228), -- white-green cores
+	HackedBody = Color3.fromRGB(4, 10, 7),
 	Floor = Color3.fromRGB(4, 9, 6),
 	FloorLine = Color3.fromRGB(0, 150, 62), -- brightest a floor line gets
 
@@ -83,9 +85,24 @@ Config.Beats = {
 	Pose = 13.7,
 	Shutoff = 15.3,
 }
+Config.TraceLaunch = 2.75 -- the energy lines leave your feet
 Config.TakeoverStep = 0.16 -- delay between one dummy being hit and the next
 Config.ArmyFirst = 11.9 -- first dummy appears behind you
 Config.ArmyStep = 0.28
+
+-- What gets typed on the main screen, and when
+Config.Typing = {
+	First = "LINK",
+	FirstAt = 0.72,
+	FirstStep = 0.12,
+	LinkedAt = 1.42, -- "OK 05/05 LINKED" appears
+	Second = "OVERRIDE",
+	SecondAt = 1.7,
+	SecondStep = 0.085,
+	EnterAt = 2.42,
+	BoundAt = 1.15, -- the 5 rigs are listed as BOUND
+	BoundStep = 0.09,
+}
 
 -- Camera shake. Strength 1 is about half a stud; Fade is how fast it dies away.
 Config.Impacts = {

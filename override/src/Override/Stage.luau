@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(script.Parent.Config)
+local Draw = require(script.Parent.Draw)
 
 local Stage = {}
 
@@ -13,13 +14,69 @@ export type Actor = {
 	model: Model,
 	root: BasePart,
 	height: number, -- root part above the floor
-	colors: { [BasePart]: Color3 }, -- original part colors (dummies only)
+}
+
+export type Dummy = Actor & {
+	colors: { [BasePart]: Color3 }, -- original body colors
+	limbs: { BasePart }, -- torso, arms and legs
+	eyes: { BasePart }, -- glowing, hidden until hacked
+	face: { BasePart }, -- plain face, hidden once hacked
+	joints: { [string]: { motor: Motor6D, rest: CFrame } },
+	emblem: SurfaceGui,
+	outline: Highlight,
 }
 
 local folder: Folder? = nil
-local dummies: { Actor } = {}
+local dummies: { Dummy } = {}
 
-local function makeDummy(index: number): Actor
+-- Chest emblem, one character per pixel
+local SKULL = {
+	"..#######..",
+	".#########.",
+	"###########",
+	"###########",
+	"#...###...#",
+	"#...###...#",
+	"#...###...#",
+	"#####.#####",
+	".###...###.",
+	"..#######..",
+	"..#.#.#.#..",
+	"..#.#.#.#..",
+}
+
+local function makeEmblem(torso: BasePart): SurfaceGui
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Emblem"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 60
+	gui.LightInfluence = 0
+	gui.Brightness = 1.8
+	gui.Enabled = false
+	gui.Parent = torso
+	local canvas = { parent = gui, width = 120, height = 120 }
+	local hot, green = Config.Look.Hot, Config.Look.Green
+	for row, text in SKULL do
+		-- Merge neighboring pixels into one bar
+		local from = 1
+		while from <= #text do
+			local first, last = string.find(text, "#+", from)
+			if not first or not last then
+				break
+			end
+			Draw.box(canvas, 38 + (first - 1) * 4, 34 + (row - 1) * 4, (last - first + 1) * 4, 4.2, hot)
+			from = last + 1
+		end
+	end
+	for _, side in { -1, 1 } do
+		Draw.outline(canvas, { 60 + side * 28, 52, 60 + side * 40, 52, 60 + side * 50, 40, 60 + side * 50, 20 }, 1.6, green)
+		Draw.outline(canvas, { 60 + side * 28, 66, 60 + side * 44, 66, 60 + side * 50, 74, 60 + side * 50, 98 }, 1.6, green)
+	end
+	return gui
+end
+
+local function makeDummy(index: number): Dummy
 	local model = Instance.new("Model")
 	model.Name = "Rig" .. index
 
@@ -33,7 +90,6 @@ local function makeDummy(index: number): Actor
 		p.Name = name
 		p.Size = size
 		p.Color = color
-		colors[p] = color
 		p.Material = Enum.Material.SmoothPlastic
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
@@ -55,6 +111,7 @@ local function makeDummy(index: number): Actor
 	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
 	mesh.Parent = head
 
+	local joints: { [string]: { motor: Motor6D, rest: CFrame } } = {}
 	local function joint(name: string, a: BasePart, b: BasePart, c0: CFrame, c1: CFrame)
 		local motor = Instance.new("Motor6D")
 		motor.Name = name
@@ -63,6 +120,7 @@ local function makeDummy(index: number): Actor
 		motor.C0 = c0
 		motor.C1 = c1
 		motor.Parent = a
+		joints[name] = { motor = motor, rest = c0 }
 	end
 
 	-- Standard R6 joints, so ordinary R6 animations will play on these rigs.
@@ -77,6 +135,48 @@ local function makeDummy(index: number): Actor
 	joint("Right Hip", torso, part("Right Leg", limb, gray), CFrame.new(1, -1, 0) * right, CFrame.new(0.5, 1, 0) * right)
 	joint("Left Hip", torso, part("Left Leg", limb, gray), CFrame.new(-1, -1, 0) * left, CFrame.new(-0.5, 1, 0) * left)
 
+	local limbs: { BasePart } = {}
+	for _, item in model:GetChildren() do
+		if item:IsA("BasePart") and item ~= root then
+			colors[item] = item.Color
+			if item ~= head then
+				table.insert(limbs, item)
+			end
+		end
+	end
+
+	-- Two faces on the front of the head: a plain one, and glowing slanted eyes.
+	local function feature(name: string, size: Vector3, color: Color3, x: number, y: number, tilt: number, glowing: boolean): BasePart
+		local p = part(name, size, color)
+		if glowing then
+			p.Material = Enum.Material.Neon
+			p.Transparency = 1
+			local oval = Instance.new("SpecialMesh")
+			oval.MeshType = Enum.MeshType.Sphere
+			oval.Parent = p
+		end
+		joint(name, head, p, CFrame.new(x, y, -0.58) * CFrame.Angles(0, -x * 0.7, math.rad(tilt)), CFrame.identity)
+		return p
+	end
+	local dark = Color3.fromRGB(20, 20, 20)
+	local face = {
+		feature("FaceLeft", Vector3.new(0.09, 0.2, 0.06), dark, -0.2, 0.12, 0, false),
+		feature("FaceRight", Vector3.new(0.09, 0.2, 0.06), dark, 0.2, 0.12, 0, false),
+		feature("Mouth", Vector3.new(0.4, 0.05, 0.06), dark, 0, -0.22, 0, false),
+	}
+	local eyes = {
+		feature("EyeLeft", Vector3.new(0.4, 0.24, 0.12), Config.Look.Hot, -0.27, 0.12, 24, true),
+		feature("EyeRight", Vector3.new(0.4, 0.24, 0.12), Config.Look.Hot, 0.27, 0.12, -24, true),
+	}
+
+	local outline = Instance.new("Highlight")
+	outline.FillColor = Config.Look.Green
+	outline.FillTransparency = 1
+	outline.OutlineColor = Config.Look.Green
+	outline.DepthMode = Enum.HighlightDepthMode.Occluded
+	outline.Enabled = false
+	outline.Parent = model
+
 	local humanoid = Instance.new("Humanoid")
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
@@ -84,7 +184,18 @@ local function makeDummy(index: number): Actor
 	Instance.new("Animator").Parent = humanoid
 
 	model.PrimaryPart = root
-	return { model = model, root = root, height = 3, colors = colors }
+	return {
+		model = model,
+		root = root,
+		height = 3,
+		colors = colors,
+		limbs = limbs,
+		eyes = eyes,
+		face = face,
+		joints = joints,
+		emblem = makeEmblem(torso),
+		outline = outline,
+	}
 end
 
 local function cloneHero(character: Model): (Actor, number)
@@ -129,7 +240,7 @@ local function cloneHero(character: Model): (Actor, number)
 		height += if leg then leg.Size.Y else 2
 	end
 	local headY = height + root.Size.Y / 2 + head.Size.Y / 2
-	return { model = model, root = root, height = height, colors = {} }, headY
+	return { model = model, root = root, height = height }, headY
 end
 
 function Stage.origin(): CFrame
@@ -156,11 +267,8 @@ function Stage.show(instance: Instance, visible: boolean)
 	end
 end
 
-function Stage.open()
-	local character = Players.LocalPlayer.Character :: Model
-	local hero, headY = cloneHero(character)
-
-	-- The folder and dummies are built once and reused on later activations.
+-- Built once and reused on later activations.
+function Stage.prepare()
 	if not folder then
 		local created = Instance.new("Folder")
 		created.Name = "OverrideSet"
@@ -169,6 +277,17 @@ function Stage.open()
 			dummies[index] = makeDummy(index)
 		end
 	end
+end
+
+function Stage.dummies(): { Dummy }
+	return dummies
+end
+
+function Stage.open()
+	local character = Players.LocalPlayer.Character :: Model
+	local hero, headY = cloneHero(character)
+
+	Stage.prepare()
 	local set = folder :: Folder
 	set.Parent = Workspace
 

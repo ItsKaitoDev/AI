@@ -20,6 +20,9 @@ local Stage = require(script.Parent.Stage)
 local tracks: { any } = {
 	require(script.Parent.Tracks.World),
 	require(script.Parent.Tracks.CodeRain),
+	require(script.Parent.Tracks.Terminals),
+	require(script.Parent.Tracks.Traces),
+	require(script.Parent.Tracks.Rigs),
 	require(script.Parent.Tracks.Blocking),
 }
 
@@ -116,6 +119,7 @@ end
 
 -- Builds the set ahead of time, so pressing V does not cause a hitch.
 function Director.prepare()
+	Stage.prepare()
 	for _, track in tracks do
 		if track.prepare then
 			track.prepare(lowQuality())
@@ -240,12 +244,13 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 			end
 			local ok, message = xpcall(function()
 				snapshot:hold()
+				local shot = Shots.find(shots, t)
+				local view, fov = Shots.sample(shot, t)
+				ctx.camera = origin * view * Shots.shake(t)
+				camera.CFrame = ctx.camera
 				for _, track in tracks do
 					track.update(ctx, t)
 				end
-				local shot = Shots.find(shots, t)
-				local view, fov = Shots.sample(shot, t)
-				camera.CFrame = origin * view * Shots.shake(t)
 				snapshot:set(camera, "FieldOfView", fov)
 				Overlay.update(t, shot.name)
 			end, debug.traceback)

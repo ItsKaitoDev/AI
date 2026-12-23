@@ -2,10 +2,10 @@
 from pathlib import Path
 
 here = Path(__file__).parent
-modules = ["Config", "Ease", "Snapshot", "Make", "Shots", "Stage", "Overlay", "Director"]
+modules = ["Config", "Ease", "Snapshot", "Make", "Draw", "Flare", "Glitch", "Shots", "Stage", "Overlay", "Director"]
 items = [("ModuleScript", m, "package", f"Override/{m}.luau") for m in modules]
 items += [
-    *[("ModuleScript", t, "tracks", f"Override/Tracks/{t}.luau") for t in ("World", "CodeRain", "Blocking")],
+    *[("ModuleScript", t, "tracks", f"Override/Tracks/{t}.luau") for t in ("World", "CodeRain", "Terminals", "Traces", "Rigs", "Blocking")],
     ("Script", "OverrideServer", "nil", "Server/OverrideServer.server.luau"),
     ("LocalScript", "OverrideClient", "nil", "Client/OverrideClient.client.luau"),
 ]
@@ -34,6 +34,6 @@ for kind, name, parent, path in items:
 out.append("""put(package, game:GetService("ReplicatedStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 2 installed. Press Play, then V.")
+print("OVERRIDE pass 3 installed. Press Play, then V.")
 """)
 (here / "install.luau").write_text("".join(out))

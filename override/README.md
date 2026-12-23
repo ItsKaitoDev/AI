@@ -1,6 +1,6 @@
 # OVERRIDE
 
-A 15.6-second cutscene ability for Roblox. Built in five passes; passes 1 and 2 are done (timing, camera, cleanup, set, floor, code rain, lighting).
+A 15.6-second cutscene ability for Roblox. Built in five passes; passes 1 to 3 are done (timing, camera, cleanup, set, floor, code rain, lighting, terminals, energy lines, takeover).
 
 Install: open `install.luau`, copy everything, paste it into the Studio Command Bar and press Enter.
 Running it again replaces the previous version, including any edits you made to `Config` in Studio.
@@ -19,6 +19,10 @@ After changing anything in `src`, run `python3 build.py` to rebuild `install.lua
 - `Stage`: your avatar's copy and the dummies
 - `Tracks/World`: black room, circuit floor, lights, bloom
 - `Tracks/CodeRain`: falling characters
+- `Tracks/Terminals`: keyboard, screens, typing
+- `Tracks/Traces`: energy lines, sparks, speed lines
+- `Tracks/Rigs`: the dummies and the takeover effect
+- `Draw`, `Flare`, `Glitch`, `Make`: shared effect helpers
 - `Tracks/Blocking`: gray stand-ins, replaced by real effects in later passes
 
 The scene plays only on the screen of the player who activates it.
