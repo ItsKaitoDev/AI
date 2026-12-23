@@ -41,6 +41,7 @@ local function setReady(ready: boolean)
 	stroke.Transparency = if ready then 0.3 else 0.8
 end
 setReady(true)
+Director.prepare()
 
 local waiting = false
 local cooldownToken = 0

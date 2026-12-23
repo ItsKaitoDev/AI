@@ -1,10 +1,11 @@
 --!strict
--- PASS 1 STAND-INS. Gray blocks that show where and when things happen.
+-- STAND-INS. Gray blocks that show where and when things happen.
 -- Later passes replace these one at a time with the real effects.
 -- Everything is worked out from the clock, so any moment can be jumped to.
 
 local Config = require(script.Parent.Parent.Config)
 local Ease = require(script.Parent.Parent.Ease)
+local Make = require(script.Parent.Parent.Make)
 local Stage = require(script.Parent.Parent.Stage)
 
 local Blocking = {}
@@ -17,21 +18,11 @@ local HACKED = Color3.fromRGB(35, 35, 35)
 local props: { [string]: any }? = nil
 
 local function block(name: string, size: Vector3, shade: number): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Color = Color3.fromRGB(shade, shade, shade)
-	p.Material = Enum.Material.SmoothPlastic
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CanQuery = false
-	return p
+	return Make.part(name, size, Color3.fromRGB(shade, shade, shade))
 end
 
 local function build(): { [string]: any }
 	local built: { [string]: any } = {
-		floor = block("Floor", Vector3.new(400, 1, 400), 70),
 		keyboard = block("Keyboard", Vector3.new(3, 0.15, 1.2), 190),
 		screen = block("MainScreen", Vector3.new(6, 2.7, 0.1), 210),
 		leftPanel = block("LeftPanel", Vector3.new(3.6, 2, 0.1), 170),
@@ -40,18 +31,10 @@ local function build(): { [string]: any }
 		leftEye = block("LeftEye", Vector3.new(5, 5, 1), 30),
 		rightEye = block("RightEye", Vector3.new(5, 5, 1), 30),
 		blast = block("Blast", Vector3.one, 235),
-		columns = {},
 		traces = {},
 	}
 	built.blast.Shape = Enum.PartType.Ball
 	built.blast.Transparency = 0.35
-	for index = 1, 28 do
-		local column = block("Column", Vector3.new(4, 50 + (index * 37) % 40, 1), 95 + (index * 29) % 40)
-		local angle = index / 28 * math.pi * 2
-		local spot = Vector3.new(math.sin(angle), 0, math.cos(angle)) * 100 + Vector3.new(0, column.Size.Y / 2, 0)
-		column.CFrame = Stage.origin() * CFrame.lookAt(spot, Vector3.new(0, spot.Y, 0))
-		built.columns[index] = column
-	end
 	for index = 1, Config.Dummies.Count do
 		built.traces[index] = block("Trace", Vector3.one, 240)
 	end
@@ -67,15 +50,10 @@ function Blocking.open(ctx: any)
 	assert(p)
 	local origin = Stage.origin()
 	local s = ctx.headY / 4.5
-	p.floor.CFrame = origin * CFrame.new(0, -0.5, 0)
 	p.keyboard.CFrame = origin * CFrame.new(0, 2.6 * s, -1.9 * s) * CFrame.Angles(math.rad(12), 0, 0)
 	p.screen.CFrame = origin * CFrame.new(-3.5 * s, 3.8 * s, -5.6 * s) * CFrame.Angles(0, math.rad(-8), 0)
 	p.leftPanel.CFrame = origin * CFrame.new(-10.3 * s, 3.1 * s, -6.6 * s) * CFrame.Angles(0, math.rad(35), 0)
 	p.rightPanel.CFrame = origin * CFrame.new(2 * s, 2.2 * s, -4 * s) * CFrame.Angles(0, math.rad(-25), 0) * CFrame.Angles(math.rad(-30), 0, 0)
-	p.floor.Parent = ctx.folder
-	for _, column in p.columns do
-		column.Parent = ctx.folder
-	end
 end
 
 local function updateDummy(ctx: any, index: number, t: number)
@@ -180,5 +158,7 @@ function Blocking.update(ctx: any, t: number)
 	local walk = ctx.heroWalk * Ease.span(t, beats.Army, beats.Pose)
 	Stage.place(ctx.hero, CFrame.new(0, 0, walk))
 end
+
+function Blocking.close() end
 
 return Blocking

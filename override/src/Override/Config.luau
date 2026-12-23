@@ -22,6 +22,38 @@ Config.Debug = {
 	StartAt = 0, -- jump straight to a moment, e.g. 8.4 for the skull
 }
 
+-- LOOK ------------------------------------------------------------------------
+-- "Auto" uses Low on phones and tablets, High everywhere else.
+Config.Quality = "Auto" -- "Auto", "High" or "Low"
+
+Config.Look = {
+	Green = Color3.fromRGB(0, 255, 110),
+	Floor = Color3.fromRGB(4, 9, 6),
+	FloorLine = Color3.fromRGB(0, 150, 62), -- brightest a floor line gets
+
+	-- Light on you and the dummies. The set itself is black, so it stays dark.
+	Ambient = Color3.fromRGB(58, 104, 82),
+	KeyLight = Color3.fromRGB(120, 255, 185),
+	KeyBrightness = 1.6,
+	RimLight = Color3.fromRGB(0, 255, 110),
+	RimBrightness = 2.2,
+	DummyLight = Color3.fromRGB(165, 255, 150),
+	DummyBrightness = 1.4,
+
+	-- Glow. A lower threshold makes more things glow.
+	BloomIntensity = 0.8,
+	BloomSize = 30,
+	BloomThreshold = 1.1,
+	Contrast = 0.15,
+	Saturation = 0.12,
+	Tint = Color3.fromRGB(228, 255, 238),
+
+	-- Falling code
+	RainBrightness = 1.6,
+	RainSlowest = 5, -- studs per second
+	RainFastest = 20,
+}
+
 -- LAYOUT (studs) --------------------------------------------------------------
 Config.Dummies = {
 	Count = 5,

@@ -15,8 +15,11 @@ local Shots = require(script.Parent.Shots)
 local Snapshot = require(script.Parent.Snapshot)
 local Stage = require(script.Parent.Stage)
 
--- Each track has open(ctx) and update(ctx, t). Later passes add more here.
+-- Each track has open(ctx), update(ctx, t) and close(). Those with prepare(low)
+-- build their parts once, when you join, and reuse them every time.
 local tracks: { any } = {
+	require(script.Parent.Tracks.World),
+	require(script.Parent.Tracks.CodeRain),
 	require(script.Parent.Tracks.Blocking),
 }
 
@@ -67,15 +70,22 @@ local function hideCoreGui(): () -> ()
 end
 
 local function setLighting(snapshot: any)
-	-- Plain, even light so the gray blocks read at any time of day. Pass 2 replaces it.
+	-- Night with no sun: only the ambient color and the set's own lights remain.
+	local black = Color3.new(0, 0, 0)
 	local values = {
-		ClockTime = 14,
-		Brightness = 2,
+		ClockTime = 0,
+		Brightness = 0,
 		ExposureCompensation = 0,
-		Ambient = Color3.fromRGB(110, 110, 110),
-		OutdoorAmbient = Color3.fromRGB(110, 110, 110),
-		FogStart = 0,
-		FogEnd = 100000,
+		Ambient = Config.Look.Ambient,
+		OutdoorAmbient = Config.Look.Ambient,
+		ColorShift_Top = black,
+		ColorShift_Bottom = black,
+		EnvironmentDiffuseScale = 0,
+		EnvironmentSpecularScale = 0,
+		GlobalShadows = false,
+		FogColor = black,
+		FogStart = 60,
+		FogEnd = 190,
 	}
 	for property, value in values :: { [string]: any } do
 		snapshot:set(Lighting, property, value)
@@ -94,6 +104,22 @@ local function setLighting(snapshot: any)
 	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
 		snapshot:set(clouds, "Enabled", false)
+	end
+end
+
+local function lowQuality(): boolean
+	if Config.Quality == "Auto" then
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end
+	return Config.Quality == "Low"
+end
+
+-- Builds the set ahead of time, so pressing V does not cause a hitch.
+function Director.prepare()
+	for _, track in tracks do
+		if track.prepare then
+			track.prepare(lowQuality())
+		end
 	end
 end
 
@@ -196,7 +222,9 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 		local ctx: any = Stage.open()
 		table.insert(undo, ctx.close)
 		ctx.heroWalk = HERO_WALK
+		ctx.low = lowQuality()
 		for _, track in tracks do
+			table.insert(undo, track.close)
 			track.open(ctx)
 		end
 		local shots = Shots.build(ctx.headY, HERO_WALK)

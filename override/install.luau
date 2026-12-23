@@ -39,6 +39,38 @@ Config.Debug = {
 	StartAt = 0, -- jump straight to a moment, e.g. 8.4 for the skull
 }
 
+-- LOOK ------------------------------------------------------------------------
+-- "Auto" uses Low on phones and tablets, High everywhere else.
+Config.Quality = "Auto" -- "Auto", "High" or "Low"
+
+Config.Look = {
+	Green = Color3.fromRGB(0, 255, 110),
+	Floor = Color3.fromRGB(4, 9, 6),
+	FloorLine = Color3.fromRGB(0, 150, 62), -- brightest a floor line gets
+
+	-- Light on you and the dummies. The set itself is black, so it stays dark.
+	Ambient = Color3.fromRGB(58, 104, 82),
+	KeyLight = Color3.fromRGB(120, 255, 185),
+	KeyBrightness = 1.6,
+	RimLight = Color3.fromRGB(0, 255, 110),
+	RimBrightness = 2.2,
+	DummyLight = Color3.fromRGB(165, 255, 150),
+	DummyBrightness = 1.4,
+
+	-- Glow. A lower threshold makes more things glow.
+	BloomIntensity = 0.8,
+	BloomSize = 30,
+	BloomThreshold = 1.1,
+	Contrast = 0.15,
+	Saturation = 0.12,
+	Tint = Color3.fromRGB(228, 255, 238),
+
+	-- Falling code
+	RainBrightness = 1.6,
+	RainSlowest = 5, -- studs per second
+	RainFastest = 20,
+}
+
 -- LAYOUT (studs) --------------------------------------------------------------
 Config.Dummies = {
 	Count = 5,
@@ -199,6 +231,28 @@ function Snapshot.restore(self: any)
 end
 
 return Snapshot
+]==])
+made.Make = make("ModuleScript", "Make", package, [==[
+--!strict
+-- Shared helper for scenery parts: anchored, no collisions, no shadows.
+
+local Make = {}
+
+function Make.part(name: string, size: Vector3, color: Color3, material: Enum.Material?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
+	return p
+end
+
+return Make
 ]==])
 made.Shots = make("ModuleScript", "Shots", package, [==[
 --!strict
@@ -770,8 +824,11 @@ local Shots = require(script.Parent.Shots)
 local Snapshot = require(script.Parent.Snapshot)
 local Stage = require(script.Parent.Stage)
 
--- Each track has open(ctx) and update(ctx, t). Later passes add more here.
+-- Each track has open(ctx), update(ctx, t) and close(). Those with prepare(low)
+-- build their parts once, when you join, and reuse them every time.
 local tracks: { any } = {
+	require(script.Parent.Tracks.World),
+	require(script.Parent.Tracks.CodeRain),
 	require(script.Parent.Tracks.Blocking),
 }
 
@@ -822,15 +879,22 @@ local function hideCoreGui(): () -> ()
 end
 
 local function setLighting(snapshot: any)
-	-- Plain, even light so the gray blocks read at any time of day. Pass 2 replaces it.
+	-- Night with no sun: only the ambient color and the set's own lights remain.
+	local black = Color3.new(0, 0, 0)
 	local values = {
-		ClockTime = 14,
-		Brightness = 2,
+		ClockTime = 0,
+		Brightness = 0,
 		ExposureCompensation = 0,
-		Ambient = Color3.fromRGB(110, 110, 110),
-		OutdoorAmbient = Color3.fromRGB(110, 110, 110),
-		FogStart = 0,
-		FogEnd = 100000,
+		Ambient = Config.Look.Ambient,
+		OutdoorAmbient = Config.Look.Ambient,
+		ColorShift_Top = black,
+		ColorShift_Bottom = black,
+		EnvironmentDiffuseScale = 0,
+		EnvironmentSpecularScale = 0,
+		GlobalShadows = false,
+		FogColor = black,
+		FogStart = 60,
+		FogEnd = 190,
 	}
 	for property, value in values :: { [string]: any } do
 		snapshot:set(Lighting, property, value)
@@ -849,6 +913,22 @@ local function setLighting(snapshot: any)
 	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
 		snapshot:set(clouds, "Enabled", false)
+	end
+end
+
+local function lowQuality(): boolean
+	if Config.Quality == "Auto" then
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end
+	return Config.Quality == "Low"
+end
+
+-- Builds the set ahead of time, so pressing V does not cause a hitch.
+function Director.prepare()
+	for _, track in tracks do
+		if track.prepare then
+			track.prepare(lowQuality())
+		end
 	end
 end
 
@@ -951,7 +1031,9 @@ function Director.play(onEnded: (reason: string) -> ()): boolean
 		local ctx: any = Stage.open()
 		table.insert(undo, ctx.close)
 		ctx.heroWalk = HERO_WALK
+		ctx.low = lowQuality()
 		for _, track in tracks do
+			table.insert(undo, track.close)
 			track.open(ctx)
 		end
 		local shots = Shots.build(ctx.headY, HERO_WALK)
@@ -1000,14 +1082,369 @@ end
 
 return Director
 ]==])
+made.World = make("ModuleScript", "World", tracks, [==[
+--!strict
+-- The black room, the circuit-board floor, the lights, and the bloom.
+
+local Lighting = game:GetService("Lighting")
+
+local Config = require(script.Parent.Parent.Config)
+local Make = require(script.Parent.Parent.Make)
+local Stage = require(script.Parent.Parent.Stage)
+
+local World = {}
+
+local ROOM = 300
+local ROOM_HEIGHT = 170
+local FLOOR_REACH = 62 -- circuit lines stop here
+
+type Built = { folder: Folder, heroLights: Part, effects: { Instance } }
+local built: Built? = nil
+
+local function light(parent: Instance, offset: Vector3, color: Color3, brightness: number, range: number)
+	local attachment = Instance.new("Attachment")
+	attachment.Position = offset
+	attachment.Parent = parent
+	local point = Instance.new("PointLight")
+	point.Color = color
+	point.Brightness = brightness
+	point.Range = range
+	point.Shadows = false
+	point.Parent = attachment
+end
+
+-- Buses of parallel lines that only turn by 45 degrees, ending in round pads.
+local function buildCircuit(parent: Instance, low: boolean)
+	local random = Random.new(11)
+	local origin = Stage.origin()
+	local look = Config.Look
+
+	local function strip(a: Vector3, b: Vector3, width: number, y: number, color: Color3)
+		local length = (b - a).Magnitude
+		if length < 0.05 then
+			return
+		end
+		-- Slightly longer than the gap, so corners join up.
+		local p = Make.part("Line", Vector3.new(width, 0.04, length + width * 0.4), color, Enum.Material.Neon)
+		local lift = Vector3.new(0, y, 0)
+		p.CFrame = origin * CFrame.lookAt((a + b) / 2 + lift, b + lift)
+		p.Parent = parent
+	end
+
+	-- One bus starts in every cell of a grid, so no area is left bare.
+	local across = if low then 6 else 9
+	local cell = 96 / across
+	for bus = 1, across * across do
+		local column, row = (bus - 1) % across, (bus - 1) // across
+		local point = Vector3.new(
+			(column + random:NextNumber(0.1, 0.9)) * cell - 48,
+			0,
+			(row + random:NextNumber(0.1, 0.9)) * cell - 54
+		)
+		local heading = random:NextInteger(0, 7)
+		local path = { point }
+		for _ = 1, random:NextInteger(2, 4) do
+			local angle = heading * math.pi / 4
+			point += Vector3.new(math.sin(angle), 0, math.cos(angle)) * random:NextNumber(5, 15)
+			table.insert(path, point)
+			heading += if random:NextNumber() < 0.5 then 1 else -1
+		end
+
+		local lines = random:NextInteger(1, 4)
+		local width = random:NextNumber(0.07, 0.24)
+		local glow = random:NextNumber(0.3, 1)
+		-- Four thin layers, so crossing lines never flicker against each other.
+		local y = 0.02 + (bus % 4) * 0.012
+
+		for line = 1, lines do
+			local shift = (line - (lines + 1) / 2) * 0.75
+			local corners: { Vector3 } = {}
+			for i, corner in path do
+				local before = if i > 1 then (corner - path[i - 1]).Unit else (path[2] - corner).Unit
+				local after = if i < #path then (path[i + 1] - corner).Unit else before
+				local along = (before + after).Unit
+				-- Push corners out a little further so the lines stay evenly spaced.
+				local side = Vector3.new(along.Z, 0, -along.X) / along:Dot(after)
+				corners[i] = corner + side * shift
+			end
+			for i = 1, #corners - 1 do
+				local far = ((corners[i] + corners[i + 1]) / 2).Magnitude / FLOOR_REACH
+				if far < 1 then
+					local strength = glow * (1 - far * far)
+					strip(corners[i], corners[i + 1], width, y, look.FloorLine:Lerp(Color3.new(0, 0, 0), 1 - strength))
+				end
+			end
+			local last = corners[#corners]
+			if last.Magnitude < FLOOR_REACH * 0.7 then
+				local pad = Make.part("Pad", Vector3.new(0.04, 0.7, 0.7), look.FloorLine:Lerp(Color3.new(0, 0, 0), 1 - glow), Enum.Material.Neon)
+				pad.Shape = Enum.PartType.Cylinder
+				pad.CFrame = origin * CFrame.new(last + Vector3.new(0, y, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+				pad.Parent = parent
+			end
+		end
+	end
+end
+
+local function build(low: boolean): Built
+	local look = Config.Look
+	local origin = Stage.origin()
+	local folder = Instance.new("Folder")
+	folder.Name = "World"
+
+	-- A closed black box hides the sky and the map completely.
+	local black = Color3.new(0, 0, 0)
+	local half = ROOM / 2
+	local floor = Make.part("Floor", Vector3.new(ROOM, 1, ROOM), look.Floor)
+	floor.CFrame = origin * CFrame.new(0, -0.5, 0)
+	floor.Parent = folder
+	for _, side in { -1, 1 } do
+		local a = Make.part("Wall", Vector3.new(1, ROOM_HEIGHT, ROOM), black)
+		a.CFrame = origin * CFrame.new(side * half, ROOM_HEIGHT / 2, 0)
+		a.Parent = folder
+		local b = Make.part("Wall", Vector3.new(ROOM, ROOM_HEIGHT, 1), black)
+		b.CFrame = origin * CFrame.new(0, ROOM_HEIGHT / 2, side * half)
+		b.Parent = folder
+	end
+	local ceiling = Make.part("Ceiling", Vector3.new(ROOM, 1, ROOM), black)
+	ceiling.CFrame = origin * CFrame.new(0, ROOM_HEIGHT, 0)
+	ceiling.Parent = folder
+
+	buildCircuit(folder, low)
+
+	-- Lights that travel with the hero: a soft mint key in front, a green rim behind.
+	local heroLights = Make.part("HeroLights", Vector3.one, black)
+	heroLights.Transparency = 1
+	light(heroLights, Vector3.new(4, 3, -6), look.KeyLight, look.KeyBrightness, 20)
+	light(heroLights, Vector3.new(-3, 4, 5), look.RimLight, look.RimBrightness, 16)
+	heroLights.Parent = folder
+
+	-- One light over the dummies.
+	local rigLight = Make.part("RigLight", Vector3.one, black)
+	rigLight.Transparency = 1
+	rigLight.CFrame = origin * CFrame.new(0, 9, -13)
+	light(rigLight, Vector3.zero, look.DummyLight, look.DummyBrightness, 36)
+	rigLight.Parent = folder
+
+	local bloom = Instance.new("BloomEffect")
+	bloom.Name = "OverrideBloom"
+	bloom.Intensity = look.BloomIntensity
+	bloom.Size = look.BloomSize
+	bloom.Threshold = look.BloomThreshold
+	local grade = Instance.new("ColorCorrectionEffect")
+	grade.Name = "OverrideGrade"
+	grade.Contrast = look.Contrast
+	grade.Saturation = look.Saturation
+	grade.TintColor = look.Tint
+
+	return { folder = folder, heroLights = heroLights, effects = { bloom, grade } }
+end
+
+function World.prepare(low: boolean)
+	if not built then
+		built = build(low)
+	end
+end
+
+function World.open(ctx: any)
+	World.prepare(ctx.low)
+	local set = built :: Built
+	set.folder.Parent = ctx.folder
+	for _, effect in set.effects do
+		effect.Parent = Lighting
+	end
+end
+
+function World.update(ctx: any, _t: number)
+	local set = built :: Built
+	set.heroLights.CFrame = ctx.hero.root.CFrame
+end
+
+function World.close()
+	if built then
+		for _, effect in built.effects do
+			effect.Parent = nil
+		end
+	end
+end
+
+return World
+]==])
+made.CodeRain = make("ModuleScript", "CodeRain", tracks, [==[
+--!strict
+-- Columns of falling characters on every side.
+-- Each panel is an invisible part with text on it. The text stays still on the
+-- panel and the panel falls, which is far cheaper than redrawing text every frame.
+
+local Workspace = game:GetService("Workspace")
+
+local Config = require(script.Parent.Parent.Config)
+local Make = require(script.Parent.Parent.Make)
+local Stage = require(script.Parent.Parent.Stage)
+
+local CodeRain = {}
+
+local PIXELS = 16 -- per stud
+local PANEL_HEIGHT = 32
+local TOP = 104 -- panels start with their middle here...
+local CYCLE = 120 -- ...and fall this far before starting again, below the floor
+local CENTER_Z = -10 -- the camera works in front of and behind the hero, so center on that
+
+local GLYPHS = string.split("0123456789ABCDEFXZ0101$#%*+-=/?!:;[]{}|^~", "")
+table.insert(GLYPHS, "&lt;")
+table.insert(GLYPHS, "&gt;")
+table.insert(GLYPHS, "&amp;")
+
+type Faller = { rotation: CFrame, x: number, z: number, speed: number, offset: number }
+type Column = { label: TextLabel, rows: number, glow: number }
+
+local random = Random.new(29)
+local folder: Folder? = nil
+local parts: { BasePart } = {}
+local fallers: { Faller } = {}
+local frames: { CFrame } = {}
+local columns: { Column } = {}
+local lastSwap = -1
+
+-- One character per line, dim at the top, brightening to a white-hot head.
+local function write(rows: number, glow: number): string
+	local lines = table.create(rows)
+	for row = 1, rows do
+		local a = (row / rows) ^ 1.5 * glow
+		local r, g, b = 0, 20 + 235 * a, 8 + 102 * a
+		if row == rows then
+			r, g, b = 200 * glow, 255 * glow, 220 * glow
+		elseif random:NextNumber() < 0.12 then
+			g, b = g * 0.45, b * 0.45
+		end
+		lines[row] = string.format('<font color="rgb(%d,%d,%d)">%s</font>', r, g, b, GLYPHS[random:NextInteger(1, #GLYPHS)])
+	end
+	return table.concat(lines, "\n")
+end
+
+local function addFaller(part: BasePart, angle: number, radius: number, speed: number, offset: number)
+	local x, z = math.sin(angle) * radius, CENTER_Z + math.cos(angle) * radius
+	table.insert(parts, part)
+	table.insert(fallers, {
+		-- The part's front face, which carries the text, looks at the middle.
+		rotation = CFrame.lookAt(Vector3.new(x, 0, z), Vector3.new(0, 0, CENTER_Z)).Rotation,
+		x = x,
+		z = z,
+		speed = speed,
+		offset = offset,
+	})
+end
+
+local function addPanel(parent: Instance, angle: number, radius: number, width: number, count: number, glow: number, speed: number, offset: number)
+	local part = Make.part("Rain", Vector3.new(width, PANEL_HEIGHT, 0.05), Color3.new(0, 0, 0))
+	part.Transparency = 1
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = PIXELS
+	gui.LightInfluence = 0
+	gui.Brightness = Config.Look.RainBrightness
+	gui.Parent = part
+
+	local slot = width * PIXELS / count
+	for index = 1, count do
+		local size = random:NextInteger(15, math.floor(math.min(slot, 32)))
+		local most = math.floor(PANEL_HEIGHT * PIXELS / (size * 1.2))
+		local rows = random:NextInteger(math.floor(most * 0.4), most)
+		local columnGlow = glow * random:NextNumber(0.35, 1)
+
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromOffset((index - 1) * slot, random:NextNumber() * (most - rows) * size * 1.2)
+		label.Size = UDim2.fromOffset(slot, rows * size * 1.2)
+		label.Font = Enum.Font.Code
+		label.TextSize = size
+		label.TextYAlignment = Enum.TextYAlignment.Top
+		label.TextColor3 = Color3.new(1, 1, 1) -- each character carries its own color
+		label.RichText = true
+		label.Text = write(rows, columnGlow)
+		label.Parent = gui
+		table.insert(columns, { label = label, rows = rows, glow = columnGlow })
+	end
+	part.Parent = parent
+	addFaller(part, angle, radius, speed, offset)
+end
+
+function CodeRain.prepare(low: boolean)
+	if folder then
+		return
+	end
+	local created = Instance.new("Folder")
+	created.Name = "CodeRain"
+	folder = created
+
+	local rings = if low
+		then { { lanes = 26, radius = 47, width = 8, columns = 3, glow = 1, copies = 3 }, { lanes = 16, radius = 72, width = 15, columns = 5, glow = 0.55, copies = 2 } }
+		else { { lanes = 36, radius = 47, width = 7.5, columns = 4, glow = 1, copies = 3 }, { lanes = 28, radius = 72, width = 13, columns = 6, glow = 0.55, copies = 2 } }
+	for _, ring in rings do
+		for lane = 1, ring.lanes do
+			local angle = (lane + random:NextNumber(-0.2, 0.2)) / ring.lanes * math.pi * 2
+			local radius = ring.radius + random:NextNumber(0, 14)
+			local speed = random:NextNumber(Config.Look.RainSlowest, Config.Look.RainFastest)
+			local offset = random:NextNumber(0, CYCLE)
+			for copy = 0, ring.copies - 1 do
+				addPanel(created, angle, radius, ring.width, ring.columns, ring.glow, speed, offset + copy * CYCLE / ring.copies)
+			end
+		end
+	end
+
+	-- Small drifting dashes, and thin fixed lines running floor to ceiling.
+	for _ = 1, if low then 24 else 60 do
+		local dash = Make.part("Dash", Vector3.new(random:NextNumber(0.3, 1.1), 0.16, 0.05), Config.Look.Green:Lerp(Color3.new(0, 0, 0), random:NextNumber(0.3, 0.8)), Enum.Material.Neon)
+		dash.Parent = created
+		addFaller(dash, random:NextNumber(0, math.pi * 2), random:NextNumber(41, 58), random:NextNumber(1, 5), random:NextNumber(0, CYCLE))
+	end
+	for index = 1, 16 do
+		local angle = (index + random:NextNumber(-0.3, 0.3)) / 16 * math.pi * 2
+		local radius = random:NextNumber(45, 65)
+		local line = Make.part("Wire", Vector3.new(0.07, 110, 0.07), Config.Look.FloorLine:Lerp(Color3.new(0, 0, 0), 0.55), Enum.Material.Neon)
+		line.CFrame = Stage.origin() * CFrame.new(math.sin(angle) * radius, 55, CENTER_Z + math.cos(angle) * radius)
+		line.Parent = created
+	end
+end
+
+function CodeRain.open(ctx: any)
+	CodeRain.prepare(ctx.low)
+	lastSwap = -1;
+	(folder :: Folder).Parent = ctx.folder
+end
+
+function CodeRain.update(ctx: any, t: number)
+	local base = Config.SetOrigin
+	for index, faller in fallers do
+		local y = TOP - (faller.offset + faller.speed * t) % CYCLE
+		frames[index] = CFrame.new(base.X + faller.x, base.Y + y, base.Z + faller.z) * faller.rotation
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+	-- A few columns change their characters each moment, so the code feels alive.
+	local tick = math.floor(t * 12)
+	if tick ~= lastSwap and not ctx.low then
+		lastSwap = tick
+		for _ = 1, 3 do
+			local column = columns[random:NextInteger(1, #columns)]
+			column.label.Text = write(column.rows, column.glow)
+		end
+	end
+end
+
+function CodeRain.close() end
+
+return CodeRain
+]==])
 made.Blocking = make("ModuleScript", "Blocking", tracks, [==[
 --!strict
--- PASS 1 STAND-INS. Gray blocks that show where and when things happen.
+-- STAND-INS. Gray blocks that show where and when things happen.
 -- Later passes replace these one at a time with the real effects.
 -- Everything is worked out from the clock, so any moment can be jumped to.
 
 local Config = require(script.Parent.Parent.Config)
 local Ease = require(script.Parent.Parent.Ease)
+local Make = require(script.Parent.Parent.Make)
 local Stage = require(script.Parent.Parent.Stage)
 
 local Blocking = {}
@@ -1020,21 +1457,11 @@ local HACKED = Color3.fromRGB(35, 35, 35)
 local props: { [string]: any }? = nil
 
 local function block(name: string, size: Vector3, shade: number): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Color = Color3.fromRGB(shade, shade, shade)
-	p.Material = Enum.Material.SmoothPlastic
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CanQuery = false
-	return p
+	return Make.part(name, size, Color3.fromRGB(shade, shade, shade))
 end
 
 local function build(): { [string]: any }
 	local built: { [string]: any } = {
-		floor = block("Floor", Vector3.new(400, 1, 400), 70),
 		keyboard = block("Keyboard", Vector3.new(3, 0.15, 1.2), 190),
 		screen = block("MainScreen", Vector3.new(6, 2.7, 0.1), 210),
 		leftPanel = block("LeftPanel", Vector3.new(3.6, 2, 0.1), 170),
@@ -1043,18 +1470,10 @@ local function build(): { [string]: any }
 		leftEye = block("LeftEye", Vector3.new(5, 5, 1), 30),
 		rightEye = block("RightEye", Vector3.new(5, 5, 1), 30),
 		blast = block("Blast", Vector3.one, 235),
-		columns = {},
 		traces = {},
 	}
 	built.blast.Shape = Enum.PartType.Ball
 	built.blast.Transparency = 0.35
-	for index = 1, 28 do
-		local column = block("Column", Vector3.new(4, 50 + (index * 37) % 40, 1), 95 + (index * 29) % 40)
-		local angle = index / 28 * math.pi * 2
-		local spot = Vector3.new(math.sin(angle), 0, math.cos(angle)) * 100 + Vector3.new(0, column.Size.Y / 2, 0)
-		column.CFrame = Stage.origin() * CFrame.lookAt(spot, Vector3.new(0, spot.Y, 0))
-		built.columns[index] = column
-	end
 	for index = 1, Config.Dummies.Count do
 		built.traces[index] = block("Trace", Vector3.one, 240)
 	end
@@ -1070,15 +1489,10 @@ function Blocking.open(ctx: any)
 	assert(p)
 	local origin = Stage.origin()
 	local s = ctx.headY / 4.5
-	p.floor.CFrame = origin * CFrame.new(0, -0.5, 0)
 	p.keyboard.CFrame = origin * CFrame.new(0, 2.6 * s, -1.9 * s) * CFrame.Angles(math.rad(12), 0, 0)
 	p.screen.CFrame = origin * CFrame.new(-3.5 * s, 3.8 * s, -5.6 * s) * CFrame.Angles(0, math.rad(-8), 0)
 	p.leftPanel.CFrame = origin * CFrame.new(-10.3 * s, 3.1 * s, -6.6 * s) * CFrame.Angles(0, math.rad(35), 0)
 	p.rightPanel.CFrame = origin * CFrame.new(2 * s, 2.2 * s, -4 * s) * CFrame.Angles(0, math.rad(-25), 0) * CFrame.Angles(math.rad(-30), 0, 0)
-	p.floor.Parent = ctx.folder
-	for _, column in p.columns do
-		column.Parent = ctx.folder
-	end
 end
 
 local function updateDummy(ctx: any, index: number, t: number)
@@ -1183,6 +1597,8 @@ function Blocking.update(ctx: any, t: number)
 	local walk = ctx.heroWalk * Ease.span(t, beats.Army, beats.Pose)
 	Stage.place(ctx.hero, CFrame.new(0, 0, walk))
 end
+
+function Blocking.close() end
 
 return Blocking
 ]==])
@@ -1329,6 +1745,7 @@ local function setReady(ready: boolean)
 	stroke.Transparency = if ready then 0.3 else 0.8
 end
 setReady(true)
+Director.prepare()
 
 local waiting = false
 local cooldownToken = 0
@@ -1380,4 +1797,4 @@ pill.Activated:Connect(tryActivate) -- touch screens have no V key
 put(package, game:GetService("ReplicatedStorage"))
 put(made.OverrideServer, game:GetService("ServerScriptService"))
 put(made.OverrideClient, game:GetService("StarterPlayer").StarterPlayerScripts)
-print("OVERRIDE pass 1 installed. Press Play, then V.")
+print("OVERRIDE pass 2 installed. Press Play, then V.")
